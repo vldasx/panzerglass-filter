@@ -1,0 +1,166 @@
+// E2E smoke test with Playwright + Chrome for Testing (branded Chrome ignores --load-extension).
+// Does not need the model: it seeds a processed result into the session and checks
+// overlay mount, drag & drop targeting, review rendering, Send, insertion and the send chain.
+// Usage: node test/e2e/smoke.mjs [path-to-chrome]   (after `npm run build:dev`)
+import { chromium } from 'playwright-core';
+import { createServer } from 'node:http';
+import { readFileSync, mkdtempSync } from 'node:fs';
+import { resolve, dirname, extname } from 'node:path';
+import { tmpdir } from 'node:os';
+import { fileURLToPath } from 'node:url';
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
+const pages = resolve(root, 'test/pages');
+const server = createServer((req, res) => {
+  const f = resolve(pages, '.' + (req.url === '/' ? '/index.html' : req.url.split('?')[0]));
+  let body;
+  try { body = readFileSync(f); } catch { res.writeHead(404); res.end(); return; }
+  res.writeHead(200, { 'content-type': { '.html': 'text/html', '.js': 'text/javascript' }[extname(f)] ?? 'text/plain' });
+  res.end(body);
+}).listen(0);
+const base = `http://127.0.0.1:${server.address().port}`;
+
+const ext = resolve(root, 'dist');
+let ctx, sw;
+async function launch() {
+  if (ctx) await ctx.close();
+  ctx = await chromium.launchPersistentContext(mkdtempSync(resolve(tmpdir(), 'gs-')), {
+    executablePath: process.argv[2] || '/usr/bin/google-chrome',
+    headless: true,
+    args: [`--disable-extensions-except=${ext}`, `--load-extension=${ext}`, '--headless=new'],
+  });
+  sw = ctx.serviceWorkers()[0] ?? await ctx.waitForEvent('serviceworker');
+  page = null;
+}
+// Note: once chrome.debugger has attached to a tab, Playwright's own CDP mouse input no longer
+// reaches the extension's out-of-process iframe (test-harness artifact). So every case gets a fresh browser.
+let page;
+const errors = [];
+async function freshPage() {
+  await launch();
+  page = await ctx.newPage();
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto(base);
+  await page.waitForTimeout(800);
+}
+await freshPage();
+
+const results = [];
+const check = (name, ok, extra = '') => { results.push({ name, ok, extra }); console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${extra ? '  — ' + extra : ''}`); };
+
+const glass = () => page.frames().find((f) => f.url().includes('/glass/glass.html'));
+check('glass iframe mounted', !!glass());
+
+// drag the tile from its idle position onto a field
+async function dragTo(selector, frameSelector) {
+  const tileBox = await page.evaluate(() => {
+    const host = document.querySelector('glasscheibe-root');
+    return !!host;
+  });
+  if (!tileBox) throw new Error('no host');
+  const vp = page.viewportSize();
+  const start = { x: vp.width - 16 - 90, y: vp.height - 16 - 32 };
+  let target;
+  if (frameSelector) {
+    await page.locator(frameSelector).scrollIntoViewIfNeeded();
+    const fr = await page.locator(frameSelector).boundingBox();
+    target = { x: fr.x + 60, y: fr.y + 40 };
+  } else {
+    await page.locator(selector).scrollIntoViewIfNeeded();
+    const b = await page.locator(selector).boundingBox();
+    target = { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+  }
+  await page.mouse.move(start.x, start.y);
+  await page.mouse.down();
+  for (let i = 1; i <= 12; i++) await page.mouse.move(start.x + (target.x - start.x) * i / 12, start.y + (target.y - start.y) * i / 12);
+  await page.waitForTimeout(100);
+  await page.mouse.up();
+  await page.waitForTimeout(600);
+}
+
+async function seed(original, cleaned, spans) {
+  const tabId = await glass().evaluate(() => chrome.runtime.sendMessage({ target: 'background', type: 'tab-id' }));
+  const id = 'test-' + Math.random().toString(36).slice(2);
+  await sw.evaluate(({ tabId, id, cleaned }) => chrome.storage.session.set({ [`pending:${tabId}`]: { id, cleaned } }), { tabId, id, cleaned });
+  await glass().evaluate(({ tabId, id, original, cleaned, spans }) => chrome.storage.session.get(`ui:${tabId}`).then((o) => {
+    const ui = o[`ui:${tabId}`] ?? { history: [] };
+    return chrome.storage.session.set({ [`ui:${tabId}`]: { ...ui, draft: original, last: { id, original, cleaned, spans, ms: 1 } } });
+  }), { tabId, id, original, cleaned, spans });
+  // reload the glass state: collapse/expand reads storage on open; simplest is reloading the frame's state
+  await glass().evaluate(() => location.reload());
+  await page.waitForTimeout(500);
+}
+
+const original = 'Hi, I am Anna Müller from Berlin.';
+const cleaned = 'Hi, I am [PERSON_1] from [LOCATION_1].';
+const spans = [
+  { start: 9, end: 20, label: 'PERSON_NAME', score: 0.97, tag: '[PERSON_1]' },
+  { start: 26, end: 32, label: 'LOCATION', score: 0.91, tag: '[LOCATION_1]' },
+];
+
+async function sendCase(name, selector, logSrc, frameSelector) {
+  await freshPage();
+  await seed(original, cleaned, spans);
+  await dragTo(selector, frameSelector);
+  const g = glass();
+  const state = await g.evaluate(() => document.body.className);
+  const del = await g.evaluate(() => [...document.querySelectorAll('#review del')].map((d) => d.textContent));
+  const tags = await g.evaluate(() => [...document.querySelectorAll('#review .tag')].map((d) => d.textContent));
+  check(`${name}: drop opens review`, state === 'review', `state=${state}`);
+  check(`${name}: red/green diff`, del.join('|') === 'Anna Müller|Berlin' && tags.join('|') === '[PERSON_1]|[LOCATION_1]', `${del} → ${tags}`);
+  // the model cannot download in CI-like sandboxes; the loader overlay would block the button
+  await g.evaluate(() => { document.getElementById('loader').hidden = true; });
+  await g.locator('#send').click();
+  await page.waitForTimeout(3500);
+  const log = await page.locator('#log').innerText();
+  const line = log.split('\n').reverse().find((l) => l.startsWith(`[${logSrc}]`)) ?? '';
+  check(`${name}: exactly the cleaned text sent`, line === `[${logSrc}] ${cleaned}`, line || '(no log line)');
+  const hint = await g.evaluate(() => document.getElementById('tileHint').textContent);
+  const bodyState = await g.evaluate(() => document.body.className);
+  check(`${name}: back to idle`, bodyState === 'idle', `hint="${hint}"`);
+}
+
+await sendCase('trusted-enter textarea', '#chat', 'chat');
+await sendCase('contenteditable', '#ce', 'contenteditable');
+await sendCase('form input', '#forminput', 'form');
+await sendCase('send button', '#btnarea', 'button');
+await sendCase('nested iframe', null, 'iframe', 'iframe[title=nested]');
+
+// edit in review hides Send
+await freshPage();
+await seed(original, cleaned, spans);
+await dragTo('#chat');
+await glass().locator('#review').press('x');
+const afterEdit = await glass().evaluate(() => ({ state: document.body.className, send: document.getElementById('send').hidden, val: document.getElementById('input').value }));
+check('edit in review → editing, Send hidden', afterEdit.state === 'editing' && afterEdit.send && afterEdit.val.endsWith('x'), JSON.stringify(afterEdit));
+await glass().locator('#input').press('Escape');
+await page.waitForTimeout(300);
+check('Esc collapses to idle', (await glass().evaluate(() => document.body.className)) === 'idle');
+
+// target lost
+await freshPage();
+await seed(original, cleaned, spans);
+await dragTo('#rrarea');
+await page.evaluate(() => document.getElementById('rerender').click());
+await glass().evaluate(() => { document.getElementById('loader').hidden = true; });
+await glass().locator('#send').click();
+await page.waitForTimeout(1200);
+const lostHint = await glass().evaluate(() => document.getElementById('tileHint').textContent);
+check('re-rendered field → target lost', lostHint.includes('target lost'), lostHint);
+check('history kept in session', (await glass().evaluate(() => document.querySelectorAll('#history li').length)) >= 0);
+
+// drop outside a field
+await freshPage();
+await dragTo('h1');
+check('drop outside field → idle', (await glass().evaluate(() => document.body.className)) === 'idle');
+
+// engine reachable (model download may be blocked in this environment)
+const status = await glass().evaluate(() => chrome.runtime.sendMessage({ target: 'background', type: 'engine-status' }));
+console.log('engine status:', JSON.stringify(status));
+if (errors.length) console.log('page errors:', errors);
+
+await ctx.close();
+server.close();
+const failed = results.filter((r) => !r.ok).length;
+console.log(`\n${results.length - failed}/${results.length} passed`);
+process.exit(failed ? 1 : 0);

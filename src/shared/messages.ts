@@ -1,0 +1,58 @@
+import type { RawSpan, ProcessResult, EngineStatus } from './types.ts';
+import type { SendStep } from './config.ts';
+
+// chrome.runtime.sendMessage reaches every extension context, so every message
+// names its target and every listener ignores messages for other targets.
+
+/** glass iframe / content script -> service worker */
+export type ToBackground =
+  | { target: 'background'; type: 'engine-warmup' }
+  | { target: 'background'; type: 'engine-status' }
+  | { target: 'background'; type: 'process'; text: string }
+  | { target: 'background'; type: 'send'; resultId: string }
+  | { target: 'background'; type: 'tab-id' }
+  // content script (top frame) registers its own target / waits for a nested frame
+  | { target: 'background'; type: 'register-target' }
+  | { target: 'background'; type: 'await-child-claim' }
+  | { target: 'background'; type: 'claim-target' }
+  // content script asks for trusted input via chrome.debugger; text comes from the SW, never from the page side
+  | { target: 'background'; type: 'cdp-insert' }
+  | { target: 'background'; type: 'cdp-enter' };
+
+/** service worker -> offscreen engine */
+export type ToOffscreen =
+  | { target: 'offscreen'; type: 'analyze'; text: string }
+  | { target: 'offscreen'; type: 'status' }
+  | { target: 'offscreen'; type: 'warmup' }
+  | { target: 'offscreen'; type: 'connect' };
+
+/** offscreen -> glass pages (broadcast) */
+export type ToGlass = { target: 'glass'; type: 'engine-progress'; status: EngineStatus };
+
+/** service worker -> content script (frame that owns the target) */
+export type ToContent =
+  | { target: 'content'; type: 'deliver'; text: string; chain: SendStep[] }
+  | { target: 'content'; type: 'release-target' };
+
+export interface AnalyzeResponse { ok: true; spans: RawSpan[]; ms: number }
+export interface ErrorResponse { ok: false; error: string }
+export type ProcessResponse = { ok: true; result: ProcessResult } | ErrorResponse;
+
+export type DeliverFailure = 'target-lost' | 'insert-failed' | 'not-sent' | 'no-target' | 'stale' | 'error';
+export type DeliverResponse =
+  | { ok: true; step: number; stepName: SendStep }
+  | { ok: false; reason: DeliverFailure; detail?: string };
+
+/** glass iframe <-> parent content script, over window.postMessage. Never carries user text. */
+export type GlassToParent =
+  | { gs: 1; type: 'drag-start'; x: number; y: number }
+  | { gs: 1; type: 'drag-move'; x: number; y: number }
+  | { gs: 1; type: 'drag-end'; x: number; y: number }
+  | { gs: 1; type: 'collapse' }
+  /** panel rectangle (iframe = viewport coords) so the parent can blur the page behind it */
+  | { gs: 1; type: 'panel-rect'; x: number; y: number; w: number; h: number }
+  | { gs: 1; type: 'ready' };
+
+export type ParentToGlass =
+  | { gs: 1; type: 'drop-result'; found: boolean }
+  | { gs: 1; type: 'collapsed' };

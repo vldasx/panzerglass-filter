@@ -1,0 +1,288 @@
+// Glass pane UI. Runs in an extension-origin iframe: the site cannot read what is typed here.
+// States (spec §2): IDLE -> TARGETING -> EDITING -> REVIEW -> SENDING -> IDLE.
+
+import type { GlassToParent, ParentToGlass, ToBackground, ToGlass, ProcessResponse, DeliverResponse } from '../shared/messages.ts';
+import type { EngineStatus, HistoryEntry, ProcessResult, TaggedSpan } from '../shared/types.ts';
+
+type State = 'idle' | 'targeting' | 'editing' | 'review' | 'sending';
+
+interface UiState { draft: string; last: ProcessResult | null; history: HistoryEntry[] }
+
+const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+const tile = $('tile'), tileHint = $('tileHint');
+const panel = $('panel'), handle = $('handle'), closeBtn = $('close');
+const scroll = $('scroll'), historyEl = $('history');
+const input = $<HTMLTextAreaElement>('input'), review = $('review');
+const statusEl = $('status'), sendBtn = $<HTMLButtonElement>('send');
+const loader = $('loader'), loaderText = $('loaderText'), barFill = $('barFill');
+
+const bg = <T>(m: ToBackground) => chrome.runtime.sendMessage(m) as Promise<T>;
+const toParent = (m: GlassToParent) => window.parent.postMessage(m, '*'); // carries no text
+
+let state: State = 'idle';
+let tabId: number | null = null;
+let ui: UiState = { draft: '', last: null, history: [] };
+let engine: EngineStatus = { state: 'idle', progress: 0 };
+let busy = false;
+
+// ---------- session persistence (chrome.storage.session: memory only, survives reload) ----------
+const uiKey = () => `ui:${tabId}`;
+let saveTimer = 0;
+function save(now = false) {
+  if (tabId == null) return;
+  clearTimeout(saveTimer);
+  const run = () => chrome.storage.session.set({ [uiKey()]: ui });
+  if (now) run(); else saveTimer = window.setTimeout(run, 250);
+}
+async function restore() {
+  tabId = await bg<number | null>({ target: 'background', type: 'tab-id' });
+  if (tabId == null) return;
+  const got = (await chrome.storage.session.get(uiKey()))[uiKey()] as UiState | undefined;
+  if (got) ui = got;
+}
+
+// ---------- rendering ----------
+function renderDiff(original: string, spans: TaggedSpan[]): DocumentFragment {
+  const f = document.createDocumentFragment();
+  let pos = 0;
+  for (const s of spans) {
+    if (s.start > pos) f.append(original.slice(pos, s.start));
+    const del = document.createElement('del');
+    del.className = 'orig';
+    del.textContent = original.slice(s.start, s.end);
+    const tag = document.createElement('span');
+    tag.className = 'tag';
+    tag.textContent = s.tag;
+    tag.title = `${s.label} · ${Math.round(s.score * 100)}%`;
+    f.append(del, tag);
+    pos = s.end;
+  }
+  if (pos < original.length) f.append(original.slice(pos));
+  return f;
+}
+
+function renderHistory() {
+  historyEl.replaceChildren(...ui.history.map((h) => {
+    const li = document.createElement('li');
+    li.append(renderDiff(h.original, h.spans));
+    const meta = document.createElement('span');
+    meta.className = 'meta';
+    meta.textContent = `sent ${new Date(h.sentAt).toLocaleTimeString()}`;
+    li.append(meta);
+    return li;
+  }));
+}
+
+function setStatus(text: string, error = false) {
+  statusEl.textContent = text;
+  statusEl.classList.toggle('error', error);
+}
+
+function hintFor(s: State) {
+  if (s === 'editing') return 'Enter = clean · Shift+Enter = new line · Esc = close';
+  if (s === 'review') return 'Check the changes, then Send. Any edit returns to editing.';
+  return '';
+}
+
+function renderEngine() {
+  const show = (state === 'editing' || state === 'review') && engine.state !== 'ready' && (engine.state === 'loading' || engine.state === 'error');
+  loader.hidden = !show || (engine.state === 'loading' && engine.progress >= 1);
+  if (engine.state === 'error') {
+    loaderText.textContent = 'Model could not be loaded.';
+    barFill.style.width = '0%';
+  } else {
+    const pct = Math.round(engine.progress * 100);
+    loaderText.textContent = pct > 0 ? `Downloading model… ${pct}%` : 'Loading model…';
+    barFill.style.width = `${pct}%`;
+  }
+}
+
+function setState(s: State) {
+  state = s;
+  document.body.className = s;
+  sendBtn.hidden = s !== 'review';
+  input.hidden = s === 'review';
+  review.hidden = s !== 'review';
+  if (s === 'editing' || s === 'review') setStatus(hintFor(s));
+  renderEngine();
+  if (s === 'editing' || s === 'review') requestAnimationFrame(reportPanelRect);
+}
+
+function reportPanelRect() {
+  const r = panel.getBoundingClientRect();
+  toParent({ gs: 1, type: 'panel-rect', x: r.left, y: r.top, w: r.width, h: r.height });
+}
+
+function openPanel() {
+  renderHistory();
+  input.value = ui.draft;
+  if (ui.last && ui.last.original === ui.draft) {
+    review.replaceChildren(renderDiff(ui.last.original, ui.last.spans));
+    setState('review');
+    review.focus();
+  } else {
+    setState('editing');
+    input.focus();
+    input.setSelectionRange(input.value.length, input.value.length);
+  }
+  scroll.scrollTop = scroll.scrollHeight;
+  bg<EngineStatus>({ target: 'background', type: 'engine-status' }).then((s) => { if (s) { engine = s; renderEngine(); } }).catch(() => {});
+}
+
+function collapse() {
+  save(true);
+  panel.style.removeProperty('--dx'); panel.style.removeProperty('--dy');
+  setState('idle');
+  toParent({ gs: 1, type: 'collapse' });
+}
+
+let hintTimer = 0;
+function flashTile(text: string, ms = 4000) {
+  tileHint.textContent = text;
+  clearTimeout(hintTimer);
+  hintTimer = window.setTimeout(() => { tileHint.textContent = 'drag onto a text field'; }, ms);
+}
+
+// ---------- IDLE / TARGETING: drag the tile ----------
+tile.addEventListener('pointerdown', (e) => {
+  if (e.button !== 0) return;
+  tile.setPointerCapture(e.pointerId);
+  setState('targeting');
+  toParent({ gs: 1, type: 'drag-start', x: e.clientX, y: e.clientY });
+});
+tile.addEventListener('pointermove', (e) => {
+  if (state !== 'targeting') return;
+  toParent({ gs: 1, type: 'drag-move', x: e.clientX, y: e.clientY });
+});
+const endDrag = (e: PointerEvent) => {
+  if (state !== 'targeting') return;
+  toParent({ gs: 1, type: 'drag-end', x: e.clientX, y: e.clientY });
+};
+tile.addEventListener('pointerup', endDrag);
+tile.addEventListener('pointercancel', endDrag);
+// if the pointer leaves the tile the parent's shield takes over; it reports the drop via 'drop-result'
+
+// ---------- messages from the parent content script ----------
+window.addEventListener('message', (e) => {
+  if (e.source !== window.parent) return;
+  const m = e.data as ParentToGlass;
+  if (m?.gs !== 1) return;
+  if (m.type === 'drop-result') {
+    if (m.found) openPanel();
+    else { setState('idle'); flashTile('no text field here', 2500); }
+  } else if (m.type === 'collapsed' && state !== 'idle' && state !== 'sending') {
+    setState('idle');
+  }
+});
+
+// engine progress broadcast
+chrome.runtime.onMessage.addListener((m: ToGlass) => {
+  if (m?.target === 'glass' && m.type === 'engine-progress') { engine = m.status; renderEngine(); }
+  return false;
+});
+
+// ---------- EDITING ----------
+input.addEventListener('input', () => {
+  ui.draft = input.value;
+  if (ui.last && ui.last.original !== ui.draft) ui.last = null;
+  save();
+});
+
+input.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+    e.preventDefault();
+    void processDraft();
+  }
+});
+
+async function processDraft() {
+  const text = input.value;
+  if (!text.trim() || busy) return;
+  busy = true;
+  setStatus(engine.state === 'ready' ? 'Cleaning…' : 'Waiting for the model…');
+  try {
+    const res = await bg<ProcessResponse>({ target: 'background', type: 'process', text });
+    if (input.value !== text || state !== 'editing') return; // changed meanwhile -> ignore stale result
+    if (!res?.ok) { setStatus(`Could not clean the text: ${res?.error ?? 'no response'}`, true); return; }
+    ui.last = res.result;
+    ui.draft = text;
+    save(true);
+    review.replaceChildren(renderDiff(res.result.original, res.result.spans));
+    setState('review');
+    const n = res.result.spans.length;
+    setStatus(`${n === 0 ? 'Nothing to replace' : `${n} replacement${n === 1 ? '' : 's'}`} · ${res.result.ms} ms`);
+    review.focus();
+  } finally {
+    busy = false;
+  }
+}
+
+// ---------- REVIEW: any edit hides Send and returns to EDITING ----------
+function backToEditing() {
+  ui.last = null;
+  save();
+  setState('editing');
+  input.focus();
+  input.setSelectionRange(input.value.length, input.value.length);
+}
+review.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' || e.key === 'Tab' || e.metaKey || e.ctrlKey && e.key !== 'v' || e.altKey) return;
+  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); return; } // Enter in review: nothing to do
+  const editing = e.key.length === 1 || e.key === 'Backspace' || e.key === 'Delete' || e.key === 'Enter' || (e.ctrlKey && e.key === 'v');
+  if (editing) backToEditing(); // focus moves now, so the key lands in the textarea
+});
+review.addEventListener('click', backToEditing);
+
+// ---------- SENDING ----------
+sendBtn.addEventListener('click', async () => {
+  const result = ui.last;
+  if (state !== 'review' || !result) return;
+  setState('sending');
+  await new Promise((r) => setTimeout(r, 280)); // fly-away animation
+  // collapse first so focus can move to the site's field
+  toParent({ gs: 1, type: 'collapse' });
+  const res = await bg<DeliverResponse>({ target: 'background', type: 'send', resultId: result.id }).catch(() => null);
+  const pushHistory = () => {
+    ui.history.push({ original: result.original, cleaned: result.cleaned, spans: result.spans, sentAt: Date.now() });
+    ui.draft = ''; ui.last = null;
+    input.value = '';
+  };
+  if (res?.ok) { pushHistory(); flashTile('sent ✓', 2500); }
+  else if (res && res.reason === 'not-sent') { pushHistory(); flashTile('text inserted — press Enter to send', 6000); }
+  else if (res && (res.reason === 'target-lost' || res.reason === 'no-target')) flashTile('target lost — drag again', 6000);
+  else if (res && res.reason === 'insert-failed') flashTile('could not insert — drag again', 6000);
+  else flashTile('send failed — drag again', 6000);
+  save(true);
+  panel.style.removeProperty('--dx'); panel.style.removeProperty('--dy');
+  setState('idle');
+});
+
+// ---------- panel: Esc, close, move ----------
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && (state === 'editing' || state === 'review')) { e.preventDefault(); collapse(); }
+});
+closeBtn.addEventListener('click', collapse);
+
+let moving: { x: number; y: number; dx: number; dy: number } | null = null;
+handle.addEventListener('pointerdown', (e) => {
+  if ((e.target as HTMLElement).closest('button')) return;
+  handle.setPointerCapture(e.pointerId);
+  const dx = parseFloat(panel.style.getPropertyValue('--dx')) || 0;
+  const dy = parseFloat(panel.style.getPropertyValue('--dy')) || 0;
+  moving = { x: e.clientX, y: e.clientY, dx, dy };
+});
+handle.addEventListener('pointermove', (e) => {
+  if (!moving) return;
+  panel.style.setProperty('--dx', `${moving.dx + e.clientX - moving.x}px`);
+  panel.style.setProperty('--dy', `${moving.dy + e.clientY - moving.y}px`);
+  reportPanelRect();
+});
+handle.addEventListener('pointerup', () => { moving = null; });
+window.addEventListener('resize', () => { if (state === 'editing' || state === 'review') reportPanelRect(); });
+panel.addEventListener('animationend', () => { if (state === 'editing' || state === 'review') reportPanelRect(); });
+
+// ---------- boot ----------
+restore().finally(() => {
+  setState('idle');
+  toParent({ gs: 1, type: 'ready' });
+});

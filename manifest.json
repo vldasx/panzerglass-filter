@@ -1,0 +1,27 @@
+{
+  "manifest_version": 3,
+  "name": "Glasscheibe",
+  "version": "0.1.0",
+  "description": "Anonymizes text locally before it reaches a web input field.",
+  "minimum_chrome_version": "120",
+  "permissions": ["offscreen", "storage", "debugger"],
+  "background": { "service_worker": "background/sw.js", "type": "module" },
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "js": ["content/content.js"],
+      "run_at": "document_idle",
+      "all_frames": true,
+      "match_about_blank": true,
+      "match_origin_as_fallback": true
+    }
+  ],
+  "web_accessible_resources": [
+    { "resources": ["glass/glass.html", "assets/*"], "matches": ["<all_urls>"] }
+  ],
+  "content_security_policy": {
+    "extension_pages": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data:; connect-src 'self' https://huggingface.co https://*.huggingface.co https://*.hf.co; worker-src 'self'; object-src 'none'; base-uri 'none'"
+  },
+  "cross_origin_embedder_policy": { "value": "require-corp" },
+  "cross_origin_opener_policy": { "value": "same-origin" }
+}

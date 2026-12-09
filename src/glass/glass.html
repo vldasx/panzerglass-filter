@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Glasscheibe</title>
+  <link rel="stylesheet" href="./glass.css">
+</head>
+<body class="idle">
+  <!-- IDLE / TARGETING: the small pane -->
+  <div id="tile" class="glass tile" role="button" aria-label="Glasscheibe — drag onto a text field">
+    <span class="tile-name">Glasscheibe</span>
+    <span class="tile-hint" id="tileHint">drag onto a text field</span>
+  </div>
+
+  <!-- EDITING / REVIEW / SENDING: the expanded pane -->
+  <section id="panel" class="glass panel" aria-label="Glasscheibe">
+    <div class="engraving" aria-hidden="true">Glasscheibe</div>
+    <header id="handle" class="handle">
+      <span class="title">Glasscheibe</span>
+      <span class="spacer"></span>
+      <button id="close" class="icon" title="Close (Esc)" aria-label="Close">×</button>
+    </header>
+    <div id="scroll" class="scroll">
+      <ol id="history" class="history"></ol>
+      <div id="current" class="current">
+        <textarea id="input" class="input" spellcheck="false" placeholder="Type or paste here. Enter = clean, Shift+Enter = new line."></textarea>
+        <div id="review" class="review" tabindex="0" hidden></div>
+      </div>
+    </div>
+    <footer class="footer">
+      <span id="status" class="status" aria-live="polite"></span>
+      <span class="spacer"></span>
+      <button id="send" class="send" hidden>Send</button>
+    </footer>
+    <div id="loader" class="loader" hidden>
+      <div class="loader-text" id="loaderText">Downloading model…</div>
+      <div class="bar"><div id="barFill" class="bar-fill"></div></div>
+      <div class="loader-sub">One-time download from Hugging Face. Afterwards everything runs offline.</div>
+    </div>
+  </section>
+
+  <script type="module" src="./glass.ts"></script>
+</body>
+</html>
