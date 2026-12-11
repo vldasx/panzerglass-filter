@@ -194,7 +194,8 @@ function flashTile(text: string, ms = 4000) {
 tile.addEventListener('pointerdown', (e) => {
   if (e.button !== 0 || (e.target as HTMLElement).closest('.mark, .grip')) return;
   closeTip();
-  tile.setPointerCapture(e.pointerId);
+  // no pointer capture: the parent makes the iframe click-through while dragging, so its shield gets the pointer
+  // in page coordinates (iframe coordinates shift while the iframe itself moves, which made the pane shake)
   setState('targeting');
   toParent({ gs: 1, type: 'drag-start', x: e.clientX, y: e.clientY });
 });
@@ -218,7 +219,6 @@ grip.addEventListener('pointerdown', (e) => {
   e.stopPropagation();
   closeTip();
   gripping = true;
-  grip.setPointerCapture(e.pointerId);
   toParent({ gs: 1, type: 'grip-start', y: e.clientY });
 });
 grip.addEventListener('pointermove', (e) => { if (gripping) toParent({ gs: 1, type: 'grip-move', y: e.clientY }); });

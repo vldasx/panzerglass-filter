@@ -148,7 +148,9 @@ function main() {
       iframe { position: fixed; border: 0; margin: 0; padding: 0; background: transparent; color-scheme: normal;
                z-index: 2147483647; display: block; box-sizing: border-box; }
       iframe.idle { width: ${TILE}px; height: ${TILE}px; left: ${MARGIN}px; bottom: ${MARGIN}px; right: auto; top: auto; }
-      iframe.drag { width: ${TILE}px; height: ${TILE}px; right: auto; bottom: auto; }
+      iframe.drag { width: ${TILE}px; height: ${TILE}px; right: auto; bottom: auto; pointer-events: none; }
+      /* while dragging/moving, the iframe is click-through: the shield below gets the pointer in page coordinates */
+      iframe.gripping { pointer-events: none; }
       /* idle + an open "i"/"?" bubble: the iframe grows to the left, the tile stays where it was */
       iframe.tip  { width: ${TIP_W}px; height: ${TIP_H}px; left: ${MARGIN}px; bottom: ${MARGIN}px; right: auto; top: auto; }
       iframe.open { inset: 0; width: 100vw; height: 100vh; }
@@ -182,10 +184,11 @@ function main() {
     new MutationObserver(attach).observe(document.documentElement, { childList: true });
 
     let mode: 'idle' | 'drag' | 'open' | 'tip' | 'staged' | 'grip' = 'idle';
+    let shieldSeen = false; // once the shield reports the pointer, moves relayed by the iframe are ignored
     let tileY: number | null = null; // user-chosen top of the small pane (left edge); null = bottom left
     let targetFrame: HTMLIFrameElement | null = null; // nested frame that owns the target, if any
     let grabX = 0, grabY = 0, left = 0, top = 0;
-    const setMode = (m: typeof mode) => { mode = m; frame.className = m === 'grip' ? 'idle' : m; wrap.classList.toggle('open-mode', m === 'open'); wrap.classList.toggle('drag-mode', m === 'drag' || m === 'grip'); wrap.classList.toggle('tip-mode', m === 'tip'); wrap.classList.toggle('staged-mode', m === 'staged'); if (__DEV__) host.dataset.mode = m; if (m === 'idle') placeIdle(); else if (m === 'tip') placeTip(); };
+    const setMode = (m: typeof mode) => { mode = m; frame.className = m === 'grip' ? 'idle gripping' : m; shieldSeen = false; wrap.classList.toggle('open-mode', m === 'open'); wrap.classList.toggle('drag-mode', m === 'drag' || m === 'grip'); wrap.classList.toggle('tip-mode', m === 'tip'); wrap.classList.toggle('staged-mode', m === 'staged'); if (__DEV__) host.dataset.mode = m; if (m === 'idle') placeIdle(); else if (m === 'tip') placeTip(); };
     setMode('idle');
 
     const post = (m: ParentToGlass) => frame.contentWindow?.postMessage(m, EXT_ORIGIN);
@@ -282,7 +285,7 @@ function main() {
       if (TILE_Y_KEY in changes && mode === 'idle') { tileY = typeof changes[TILE_Y_KEY].newValue === 'number' ? changes[TILE_Y_KEY].newValue : null; placeIdle(); }
     });
 
-    shield.addEventListener('pointermove', (e) => { if (mode === 'drag') moveTo({ x: e.clientX, y: e.clientY }); else if (mode === 'grip') moveTile(e.clientY); });
+    shield.addEventListener('pointermove', (e) => { shieldSeen = true; if (mode === 'drag') moveTo({ x: e.clientX, y: e.clientY }); else if (mode === 'grip') moveTile(e.clientY); });
     shield.addEventListener('pointerup', (e) => { if (mode === 'drag') void dropAt({ x: e.clientX, y: e.clientY }); else if (mode === 'grip') endGrip(); });
     // a release outside the window is never reported; the next click finishes the drop
     shield.addEventListener('pointerdown', (e) => { if (mode === 'drag') void dropAt({ x: e.clientX, y: e.clientY }); });
@@ -302,7 +305,7 @@ function main() {
           break;
         }
         case 'drag-move':
-          if (mode === 'drag') moveTo(pagePoint(m.x, m.y));
+          if (mode === 'drag' && !shieldSeen) moveTo(pagePoint(m.x, m.y));
           break;
         case 'drag-end':
           if (mode === 'drag') void dropAt(pagePoint(m.x, m.y));
@@ -324,7 +327,7 @@ function main() {
           setMode('grip');
           break;
         case 'grip-move':
-          if (mode === 'grip') moveTile(frame.getBoundingClientRect().top + m.y);
+          if (mode === 'grip' && !shieldSeen) moveTile(frame.getBoundingClientRect().top + m.y);
           break;
         case 'grip-end':
           if (mode === 'grip') endGrip();
