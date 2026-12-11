@@ -29,6 +29,11 @@ export const STAGE_IN_FIELD = true;
 /** chrome.storage.local key of the user's exceptions ("immer erlauben"): normalized values never replaced. Deletable in the "i" bubble. */
 export const EXCEPTIONS_KEY = 'exceptions';
 
+/** chrome.storage.local key: extension switched on/off with the toolbar icon (default on). */
+export const ENABLED_KEY = 'enabled';
+/** chrome.storage.local key: vertical position (px from the top) of the small pane at the left edge, set by the user. */
+export const TILE_Y_KEY = 'tileY';
+
 /** Polling interval while the staged text waits in the site's field. */
 export const STAGE_POLL_MS = 250;
 

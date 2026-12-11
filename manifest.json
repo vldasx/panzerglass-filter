@@ -4,13 +4,38 @@
   "version": "1.0.2",
   "description": "Anonymisiert Text lokal, bevor er ein Eingabefeld im Web erreicht.",
   "author": "Miletin software",
+  "icons": {
+    "16": "icons/on-16.png",
+    "32": "icons/on-32.png",
+    "48": "icons/on-48.png",
+    "128": "icons/on-128.png"
+  },
+  "action": {
+    "default_title": "Panzerglass Filter: ein (Klick = aus)",
+    "default_icon": {
+      "16": "icons/on-16.png",
+      "32": "icons/on-32.png",
+      "48": "icons/on-48.png"
+    }
+  },
   "minimum_chrome_version": "120",
-  "permissions": ["offscreen", "storage", "debugger"],
-  "background": { "service_worker": "background/sw.js", "type": "module" },
+  "permissions": [
+    "offscreen",
+    "storage",
+    "debugger"
+  ],
+  "background": {
+    "service_worker": "background/sw.js",
+    "type": "module"
+  },
   "content_scripts": [
     {
-      "matches": ["<all_urls>"],
-      "js": ["content/content.js"],
+      "matches": [
+        "<all_urls>"
+      ],
+      "js": [
+        "content/content.js"
+      ],
       "run_at": "document_idle",
       "all_frames": true,
       "match_about_blank": true,
@@ -18,11 +43,23 @@
     }
   ],
   "web_accessible_resources": [
-    { "resources": ["glass/glass.html", "assets/*"], "matches": ["<all_urls>"] }
+    {
+      "resources": [
+        "glass/glass.html",
+        "assets/*"
+      ],
+      "matches": [
+        "<all_urls>"
+      ]
+    }
   ],
   "content_security_policy": {
     "extension_pages": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data:; connect-src 'self' https://huggingface.co https://*.huggingface.co https://*.hf.co; worker-src 'self'; object-src 'none'; base-uri 'none'"
   },
-  "cross_origin_embedder_policy": { "value": "require-corp" },
-  "cross_origin_opener_policy": { "value": "same-origin" }
+  "cross_origin_embedder_policy": {
+    "value": "require-corp"
+  },
+  "cross_origin_opener_policy": {
+    "value": "same-origin"
+  }
 }

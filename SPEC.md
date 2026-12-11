@@ -34,7 +34,7 @@ IDLE ──ziehen──► TARGETING ──ablegen auf Feld──► EDITING ─
 
 | Zustand | Was der Nutzer sieht | Was passiert |
 |---|---|---|
-| **IDLE** | Kleine quadratische Glasscheibe (132 px) immer **rechts am Rand**, senkrecht mittig. Aufschrift „Panzerglass“, darunter klein „Filter“ und „auf ein Eingabefeld ziehen“. Rechts mattweiß „i“ und „?“. Die Website funktioniert normal. | Nichts. |
+| **IDLE** | Kleine quadratische Glasscheibe (132 px) **unten links**, mit Griff ≡ am linken Rand verschiebbar. Aufschrift „Panzerglass“, darunter klein „Filter“ und „auf ein Eingabefeld ziehen“. Rechts mattweiß „i“ und „?“. Die Website funktioniert normal. | Nichts. |
 | **TARGETING** | Die Scheibe folgt dem Zeiger. Das Eingabefeld unter dem Zeiger bekommt einen dezenten Rahmen. | `elementFromPoint` + Suche nach einem editierbaren Element. |
 | **EDITING** | Die große Scheibe öffnet sich mittig über dem Tab. Die Website dahinter ist leicht abgedunkelt und unscharf. Auf dem Glas dezent „eingraviert“ *Panzerglass Filter*, markierter Eingabebereich. | Nutzer tippt oder fügt ein. **Umschalt+Enter** = neue Zeile, **Enter** = filtern. |
 | **REVIEW** | Text mit markierten Änderungen: Original rot durchgestrichen, daneben grüne Kennung (`[PERSON_1]`). Unten Knopf **Senden**. | Ändert der Nutzer etwas → Senden verschwindet, zurück zu EDITING, bis erneut gefiltert wird. |
@@ -56,7 +56,9 @@ EDITING ──Enter──► STAGED ──Senden auf der Website (Knopf/Pfeil/En
   Senden-Knopf bleiben sichtbar und bedienbar.
 - Der Nutzer sendet mit dem Knopf oder Pfeil der Website (oder Enter dort). Erkennt die Erweiterung, dass das Feld
   geleert wurde, wandert der Eintrag in den Verlauf und die Scheibe geht in IDLE.
-- „Senden“ in der Scheibe bleibt als Alternative (Sendekette §6.4).
+- Kein eigener Senden-Knopf mehr; die Sendekette (§6.4) bleibt als Code für den alten Ablauf.
+- Ausnahmen (roter Kreis neben einem ersetzten Wort) und Bearbeiten direkt im gefilterten Text: `DECISIONS.md` E13.
+- Symbol in der Chrome-Leiste schaltet die Erweiterung ein/aus: E14.
 - Ändert der Nutzer den Text im Feld der Website selbst, gilt das nicht als gesendet.
 
 - Text und Verlauf bleiben **während der ganzen Sitzung** in der Scheibe sichtbar (beim erneuten Öffnen stehen frühere Einträge oben).
@@ -126,7 +128,7 @@ EDITING ──Enter──► STAGED ──Senden auf der Website (Knopf/Pfeil/En
   Körnung (SVG-Rauschen), weicher Schatten. Weichzeichnung der Website hinter dem Glas 6 px, Abdunklung 22 %.
 - Gleiches Glas, gleiche Kanten für kleine und große Scheibe.
 - „Eingraviert“ *Panzerglass* mit kleinem *Filter* darunter: groß, hell, kaum sichtbar, darf das Lesen nicht stören.
-- Kleine Scheibe: 132 × 132 px, rechts 24 px vom Rand, senkrecht mittig, Zeiger `grab`.
+- Kleine Scheibe: 132 × 132 px, unten links 24 px vom Rand, Zeiger `grab`; Griff ≡ zum Verschieben am Rand.
 - Rechts auf beiden Scheiben: mattweißes, „sandgestrahltes“ **i** und **?**; ein Klick öffnet eine schwebende Blase.
 - Änderungsanzeige: `<del>` rot für das Original, direkt danach `<span>` grün für die Kennung. Mauszeiger darüber zeigt Typ und Sicherheit.
 - Alle sichtbaren Texte auf Deutsch.

@@ -6,7 +6,7 @@ import type { GlassToParent, ParentToGlass, ToBackground, ToContent } from '../s
 import { elementAt, findEditable, Highlight, type Editable } from './target.ts';
 import { deliver, insert } from './send.ts';
 import { readText, norm, selectAll, isEmptyField } from './insert.ts';
-import { STAGE_POLL_MS } from '../shared/config.ts';
+import { STAGE_POLL_MS, ENABLED_KEY, TILE_Y_KEY } from '../shared/config.ts';
 import { isTextControl } from './target.ts';
 
 declare global { interface Window { __panzerglass?: boolean } }
@@ -181,10 +181,11 @@ function main() {
     // some SPAs wipe <html> children; re-attach
     new MutationObserver(attach).observe(document.documentElement, { childList: true });
 
-    let mode: 'idle' | 'drag' | 'open' | 'tip' | 'staged' = 'idle';
+    let mode: 'idle' | 'drag' | 'open' | 'tip' | 'staged' | 'grip' = 'idle';
+    let tileY: number | null = null; // user-chosen top of the small pane (left edge); null = bottom left
     let targetFrame: HTMLIFrameElement | null = null; // nested frame that owns the target, if any
     let grabX = 0, grabY = 0, left = 0, top = 0;
-    const setMode = (m: typeof mode) => { mode = m; frame.className = m; wrap.classList.toggle('open-mode', m === 'open'); wrap.classList.toggle('drag-mode', m === 'drag'); wrap.classList.toggle('tip-mode', m === 'tip'); wrap.classList.toggle('staged-mode', m === 'staged'); if (__DEV__) host.dataset.mode = m; };
+    const setMode = (m: typeof mode) => { mode = m; frame.className = m === 'grip' ? 'idle' : m; wrap.classList.toggle('open-mode', m === 'open'); wrap.classList.toggle('drag-mode', m === 'drag' || m === 'grip'); wrap.classList.toggle('tip-mode', m === 'tip'); wrap.classList.toggle('staged-mode', m === 'staged'); if (__DEV__) host.dataset.mode = m; if (m === 'idle') placeIdle(); else if (m === 'tip') placeTip(); };
     setMode('idle');
 
     const post = (m: ParentToGlass) => frame.contentWindow?.postMessage(m, EXT_ORIGIN);
@@ -236,10 +237,53 @@ function main() {
       Object.assign(frame.style, box);
       Object.assign(pane.style, box);
     }
-    window.addEventListener('resize', () => { if (mode === 'staged') placeStaged(); });
+    window.addEventListener('resize', () => { if (mode === 'staged') placeStaged(); else if (mode === 'idle') placeIdle(); else if (mode === 'tip') placeTip(); });
 
-    shield.addEventListener('pointermove', (e) => { if (mode === 'drag') moveTo({ x: e.clientX, y: e.clientY }); });
-    shield.addEventListener('pointerup', (e) => { if (mode === 'drag') void dropAt({ x: e.clientX, y: e.clientY }); });
+    // ---------- small pane position: bottom left, or where the user moved it along the left edge ----------
+    const clampTileY = (y: number) => Math.min(Math.max(8, y), window.innerHeight - TILE - 8);
+    const tileTop = () => (tileY == null ? window.innerHeight - MARGIN - TILE : clampTileY(tileY));
+    function placeIdle() {
+      frame.removeAttribute('style');
+      tilepane.removeAttribute('style');
+      if (tileY == null) return;
+      const top = `${clampTileY(tileY)}px`;
+      Object.assign(frame.style, { top, bottom: 'auto' });
+      Object.assign(tilepane.style, { top, bottom: 'auto' });
+    }
+    function placeTip() {
+      const t = tileTop();
+      let top = t + TILE - TIP_H, atTop = false;
+      if (top < 8) { top = t; atTop = true; }
+      Object.assign(frame.style, { top: `${top}px`, bottom: 'auto' });
+      Object.assign(tilepane.style, { top: `${t}px`, bottom: 'auto' });
+      post({ gs: 1, type: 'tip-layout', tileTop: atTop });
+    }
+    function moveTile(pointerY: number) {
+      tileY = clampTileY(pointerY - grabY);
+      Object.assign(frame.style, { top: `${tileY}px`, bottom: 'auto' });
+    }
+    function endGrip() {
+      chrome.storage.local.set({ [TILE_Y_KEY]: tileY }).catch(() => {});
+      setMode('idle');
+    }
+    chrome.storage.local.get([TILE_Y_KEY, ENABLED_KEY]).then((o) => {
+      if (typeof o[TILE_Y_KEY] === 'number') { tileY = o[TILE_Y_KEY]; if (mode === 'idle') placeIdle(); }
+      setEnabled(o[ENABLED_KEY] !== false);
+    }).catch(() => {});
+
+    // ---------- toolbar icon: extension on/off ----------
+    function setEnabled(on: boolean) {
+      if (!on && mode !== 'idle') post({ gs: 1, type: 'force-close' }); // closes without sending, takes staged text out of the field
+      host.style.setProperty('display', on ? 'block' : 'none', 'important');
+    }
+    chrome.storage.onChanged.addListener((changes, area) => {
+      if (area !== 'local') return;
+      if (ENABLED_KEY in changes) setEnabled(changes[ENABLED_KEY].newValue !== false);
+      if (TILE_Y_KEY in changes && mode === 'idle') { tileY = typeof changes[TILE_Y_KEY].newValue === 'number' ? changes[TILE_Y_KEY].newValue : null; placeIdle(); }
+    });
+
+    shield.addEventListener('pointermove', (e) => { if (mode === 'drag') moveTo({ x: e.clientX, y: e.clientY }); else if (mode === 'grip') moveTile(e.clientY); });
+    shield.addEventListener('pointerup', (e) => { if (mode === 'drag') void dropAt({ x: e.clientX, y: e.clientY }); else if (mode === 'grip') endGrip(); });
     // a release outside the window is never reported; the next click finishes the drop
     shield.addEventListener('pointerdown', (e) => { if (mode === 'drag') void dropAt({ x: e.clientX, y: e.clientY }); });
 
@@ -273,6 +317,17 @@ function main() {
           break;
         case 'tip':
           if (mode === 'idle' || mode === 'tip') setMode(m.open ? 'tip' : 'idle');
+          break;
+        case 'grip-start':
+          if (mode !== 'idle') break;
+          grabY = m.y;
+          setMode('grip');
+          break;
+        case 'grip-move':
+          if (mode === 'grip') moveTile(frame.getBoundingClientRect().top + m.y);
+          break;
+        case 'grip-end':
+          if (mode === 'grip') endGrip();
           break;
         case 'collapse':
           clearProbe();

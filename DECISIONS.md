@@ -134,6 +134,23 @@ Weichzeichnung nur unter der Scheibe.
   „Umbenennung in Panzerglass Filter …“ (Stand direkt vor dieser Änderung).
 - E2E-Tests: Senden über den Knopf der Website, Klick auf den Text (Feld wird geleert), Esc (Feld wird geleert).
 
+## E13 — Ausnahmen und Bearbeiten im gefilterten Text
+
+- Jede Ersetzung ist ein nicht editierbarer „Chip“ (durchgestrichenes Original, roter Kreis ✕, grüne Kennung), der seinen
+  Originalwert kennt. Die Scheibe bleibt beim Bearbeiten im gefilterten Text; der Originaltext wird aus Text und Chips
+  wieder zusammengesetzt und beim nächsten Enter neu gefiltert. Der eigene Senden-Knopf entfällt im Feld-Ablauf.
+- Roter Kreis → Fenster „Dem LLM zeigen und zu den Ausnahmen hinzufügen?“:
+  *Ja, immer erlauben* speichert den normalisierten Wert in `chrome.storage.local` (`exceptions`) — die einzigen Nutzerdaten
+  auf der Festplatte, vom Nutzer ausdrücklich gewählt, im „i“ einzeln löschbar. *Nur dieses Mal* gilt bis zum Senden
+  (Sitzungsspeicher). Danach wird neu gefiltert; freigegebene Werte erscheinen mit ✓ und werden nicht ersetzt.
+
+## E14 — Kleine Scheibe verschiebbar, Ein/Aus über das Symbol
+
+- Kleine Scheibe unten links. Griff ≡ oben links verschiebt sie am linken Rand nach oben/unten; `tileY` in `chrome.storage.local`.
+  Ziehen an der übrigen Fläche bleibt „auf ein Feld ziehen“.
+- Symbol in der Chrome-Leiste (Glasquadrat mit „P“). Klick schaltet `enabled` in `chrome.storage.local` um; aus = graues Symbol,
+  Badge „AUS“, Scheibe auf allen Seiten ausgeblendet, offene Scheibe wird ohne Senden geschlossen.
+
 ## Bekannte Einschränkungen / auf echten Websites zu prüfen
 
 - Erster echter Modelllauf (E1).

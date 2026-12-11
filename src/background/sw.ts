@@ -5,7 +5,7 @@
 import type { ToBackground, ToOffscreen, ToContent, ProcessResponse, AnalyzeResponse, ErrorResponse, DeliverResponse } from '../shared/messages.ts';
 import type { EngineStatus, ProcessResult, TagMap } from '../shared/types.ts';
 import { applyTags, normalizeValue } from '../shared/tagger.ts';
-import { EXCEPTIONS_KEY } from '../shared/config.ts';
+import { EXCEPTIONS_KEY, ENABLED_KEY } from '../shared/config.ts';
 import { SEND_CHAIN, CHILD_CLAIM_TIMEOUT_MS } from '../shared/config.ts';
 
 // chrome.storage.session: in memory only, never written to disk, cleared when the browser closes.
@@ -242,6 +242,26 @@ async function registerTarget(tabId: number, frameId: number) {
 function isGlass(sender: chrome.runtime.MessageSender): boolean {
   return !!sender.url && sender.url.startsWith(chrome.runtime.getURL('glass/glass.html'));
 }
+
+// ---------- toolbar icon: click switches the extension on/off ----------
+const iconSet = (on: boolean) => Object.fromEntries([16, 32, 48].map((n) => [n, `/icons/${on ? 'on' : 'off'}-${n}.png`]));
+async function showEnabled(on: boolean) {
+  await chrome.action.setIcon({ path: iconSet(on) });
+  await chrome.action.setBadgeText({ text: on ? '' : 'AUS' });
+  await chrome.action.setBadgeBackgroundColor({ color: '#6f7777' });
+  await chrome.action.setTitle({ title: on ? 'Panzerglass Filter: ein (Klick = aus)' : 'Panzerglass Filter: aus (Klick = ein)' });
+}
+async function isEnabled() {
+  return ((await chrome.storage.local.get(ENABLED_KEY))[ENABLED_KEY] as boolean | undefined) !== false;
+}
+chrome.action.onClicked.addListener(async () => {
+  const on = !(await isEnabled());
+  await chrome.storage.local.set({ [ENABLED_KEY]: on }); // content scripts react to the change
+  await showEnabled(on);
+});
+chrome.runtime.onStartup.addListener(() => { void isEnabled().then(showEnabled); });
+chrome.runtime.onInstalled.addListener(() => { void isEnabled().then(showEnabled); });
+void isEnabled().then(showEnabled);
 
 chrome.tabs.onRemoved.addListener((tabId) => {
   S.remove([pendingKey(tabId), targetKey(tabId), `ui:${tabId}`]).catch(() => {});

@@ -217,6 +217,33 @@ async function stagedSetup(selector) {
   check('Abbrechen closes the window, text stays in the field', after.hidden && after.state.startsWith('staged') && v === cleaned, JSON.stringify({ ...after, v }));
 }
 
+// grip: the small pane moves up along the left edge and remembers it
+{
+  await freshPage();
+  const vp = page.viewportSize();
+  const g0 = { x: 24 + 20, y: vp.height - 24 - 132 + 18 };
+  await page.mouse.move(g0.x, g0.y);
+  await page.mouse.down();
+  for (let i = 1; i <= 10; i++) await page.mouse.move(g0.x, g0.y - 30 * i);
+  await page.mouse.up();
+  await page.waitForTimeout(300);
+  const top = await page.evaluate(() => document.querySelector('panzerglass-root').shadowRoot.querySelector('iframe').getBoundingClientRect().top);
+  const saved = await sw.evaluate(() => chrome.storage.local.get('tileY').then((o) => o.tileY));
+  check('grip moves the small pane up and saves it', Math.abs(top - (vp.height - 24 - 132 - 300)) < 6 && Math.abs(saved - top) < 2, JSON.stringify({ top, saved }));
+  await page.reload();
+  await page.waitForTimeout(800);
+  const top2 = await page.evaluate(() => document.querySelector('panzerglass-root').shadowRoot.querySelector('iframe').getBoundingClientRect().top);
+  check('small pane position survives a reload', Math.abs(top2 - top) < 2, `${top2}`);
+  // toolbar icon off/on (the click handler writes this key)
+  await sw.evaluate(() => chrome.storage.local.set({ enabled: false }));
+  await page.waitForTimeout(300);
+  const off = await page.evaluate(() => getComputedStyle(document.querySelector('panzerglass-root')).display);
+  await sw.evaluate(() => chrome.storage.local.set({ enabled: true }));
+  await page.waitForTimeout(300);
+  const on = await page.evaluate(() => getComputedStyle(document.querySelector('panzerglass-root')).display);
+  check('toolbar switch hides and shows the pane', off === 'none' && on !== 'none', `${off} / ${on}`);
+}
+
 // drop outside a field
 await freshPage();
 await dragTo('h1');

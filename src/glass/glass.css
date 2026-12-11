@@ -55,6 +55,13 @@ html, body { margin: 0; height: 100%; background: transparent; overflow: hidden;
 /* the tile sits bottom left; same rule works for the idle iframe (tile-sized) and the bigger "tip" iframe */
 .tile { position: fixed; left: 0; bottom: 0; width: var(--tile); height: var(--tile);
   cursor: grab; user-select: none; touch-action: none; }
+/* grip: move the small pane up/down along the left edge */
+.grip { all: unset; position: absolute; left: 8px; top: 8px; width: 26px; height: 22px; cursor: ns-resize; z-index: 2;
+  display: flex; flex-direction: column; justify-content: center; gap: 3px; padding: 0 5px; box-sizing: border-box; }
+.grip span { display: block; height: 2px; background: rgba(255,255,255,.9); box-shadow: 0 1px 1px rgba(0,50,55,.45); }
+.grip:hover span { background: #fff; }
+.grip:focus-visible { outline: 2px solid rgba(255,255,255,.9); }
+.tile.at-top { top: 0; bottom: auto; }
 .tile-text { position: absolute; left: 12px; right: 10px; bottom: 11px; display: flex; flex-direction: column; gap: 0; z-index: 1; }
 .tile:active, body.targeting .tile { cursor: grabbing; }
 .tile-name { font-weight: 800; font-size: 15px; line-height: 1.1; letter-spacing: .01em; color: #0f2a2c; }
@@ -152,3 +159,6 @@ body.lifted .handle { cursor: default; }
 /* SENDING: short animation, the pane flies to the corner */
 body.sending .panel { animation: fly .28s ease-in forwards; }
 @keyframes fly { to { opacity: 0; transform: translate(40vw, 40vh) scale(.2); } }
+
+/* small pane: a lighter base so the dark lettering stays readable on dark sites too */
+.tile.glass { background: linear-gradient(135deg, var(--glass-tint-strong), var(--glass-tint)), rgba(228, 246, 243, .48); }

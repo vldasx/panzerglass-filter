@@ -24,11 +24,16 @@ niemals Text), Source-Maps und offener Shadow-Root für Tests.
 
 ## Benutzung
 
-1. Die kleine Scheibe (rechts am Rand) auf ein Eingabefeld ziehen. Das Feld wird beim Darüberfahren umrandet.
+1. Die kleine Scheibe (unten links) auf ein Eingabefeld ziehen. Das Feld wird beim Darüberfahren umrandet.
+   Mit dem Griff ≡ oben links lässt sich die Scheibe am linken Rand nach oben/unten verschieben; die Position bleibt gespeichert.
 2. Tippen oder einfügen. **Umschalt+Enter** = neue Zeile, **Enter** = filtern.
-3. Änderungen prüfen: Original rot durchgestrichen, Ersatzkennung grün (Mauszeiger darüber = Typ und Sicherheit).
-   Jede Bearbeitung blendet **Senden** aus, bis erneut gefiltert wurde.
-4. **Senden** fügt nur den gefilterten Text in das Feld ein und sendet ihn. **Esc** schließt ohne Senden.
+3. Der gefilterte Text steht sofort im Feld der Website, die Scheibe rückt darüber. Original rot durchgestrichen,
+   Ersatzkennung grün. Gesendet wird mit dem Knopf/Pfeil der Website.
+4. **Roter Kreis** neben einem ersetzten Wort: „Dem LLM zeigen und zu den Ausnahmen hinzufügen?“ → *Ja, immer erlauben*
+   (Ausnahme, in „i“ löschbar), *Nur dieses Mal* oder *Abbrechen*.
+5. Klick in den Text der Scheibe: Der Text verschwindet aus dem Feld der Website, man bearbeitet direkt im gefilterten Text,
+   **Enter** filtert neu. **Esc** schließt ohne Senden.
+6. Symbol in der Chrome-Leiste: Klick schaltet die Erweiterung aus (grau, „AUS“) und wieder ein.
 
 „i“ auf der Scheibe zeigt Version, Lizenz, Modell und Standards, „?“ eine Kurzanleitung.
 

@@ -192,7 +192,7 @@ function flashTile(text: string, ms = 4000) {
 
 // ---------- IDLE / TARGETING: drag the tile ----------
 tile.addEventListener('pointerdown', (e) => {
-  if (e.button !== 0 || (e.target as HTMLElement).closest('.mark')) return;
+  if (e.button !== 0 || (e.target as HTMLElement).closest('.mark, .grip')) return;
   closeTip();
   tile.setPointerCapture(e.pointerId);
   setState('targeting');
@@ -210,6 +210,22 @@ tile.addEventListener('pointerup', endDrag);
 tile.addEventListener('pointercancel', endDrag);
 // if the pointer leaves the tile the parent's shield takes over; it reports the drop via 'drop-result'
 
+// ---------- grip: move the small pane along the left edge ----------
+const grip = $('grip');
+let gripping = false;
+grip.addEventListener('pointerdown', (e) => {
+  if (e.button !== 0 || state !== 'idle') return;
+  e.stopPropagation();
+  closeTip();
+  gripping = true;
+  grip.setPointerCapture(e.pointerId);
+  toParent({ gs: 1, type: 'grip-start', y: e.clientY });
+});
+grip.addEventListener('pointermove', (e) => { if (gripping) toParent({ gs: 1, type: 'grip-move', y: e.clientY }); });
+const endGrip = (e: PointerEvent) => { if (!gripping) return; gripping = false; toParent({ gs: 1, type: 'grip-end', y: e.clientY }); };
+grip.addEventListener('pointerup', endGrip);
+grip.addEventListener('pointercancel', endGrip);
+
 // ---------- messages from the parent content script ----------
 window.addEventListener('message', (e) => {
   if (e.source !== window.parent) return;
@@ -220,6 +236,12 @@ window.addEventListener('message', (e) => {
     else { setState('idle'); flashTile('kein Eingabefeld hier', 2500); }
   } else if (m.type === 'collapsed' && state !== 'idle' && state !== 'sending') {
     setState('idle');
+  } else if (m.type === 'tip-layout') {
+    tile.classList.toggle('at-top', m.tileTop);
+    if (tipFor) placeTip(tipFor);
+  } else if (m.type === 'force-close') {
+    closeAllow();
+    if (state !== 'idle' && state !== 'targeting') collapse();
   }
 });
 
@@ -479,6 +501,7 @@ function closeTip() {
   tipFor.setAttribute('aria-expanded', 'false');
   tipFor = null;
   tip.hidden = true;
+  tile.classList.remove('at-top');
   if (state === 'idle') toParent({ gs: 1, type: 'tip', open: false });
 }
 document.querySelectorAll<HTMLElement>('.mark[data-tip]').forEach((btn) => {
