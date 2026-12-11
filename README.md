@@ -65,4 +65,4 @@ test/e2e/       Playwright-Smoke-Test
 Quelltext-Bezeichner und Code-Kommentare sind auf Englisch (üblich im Code); alle sichtbaren Texte und die Dokumentation
 sind auf Deutsch.
 
-Erstellt mit Unterstützung von Claude Opus 5.5.
+Erstellt mit Unterstützung von Opus 5.5.
