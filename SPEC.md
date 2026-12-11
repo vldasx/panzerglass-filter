@@ -1,199 +1,226 @@
-# Glasscheibe — specifikacija v0.1
+# Panzerglass Filter — Spezifikation (Version 1.0.2)
 
-Chrome ekstenzija koja anonimizuje tekst **pre** nego što ode u bilo koje polje za unos na webu (LLM četovi, mejl, forme). Prva verzija je namerno minimalna: samo čišćenje i prikaz izmena. Originali se ne vraćaju u odgovor, ništa se ne snima na disk, nema LLM-a unutar ekstenzije.
-
----
-
-## 1. Cilj i granice
-
-**Radi:**
-- detektuje lične podatke u tekstu (nemački i engleski) lokalnim modelom;
-- prikazuje šta je uklonjeno (crveno) i čime je zamenjeno (zeleno);
-- ubacuje očišćen tekst u polje koje je korisnik izabrao i šalje ga.
-
-**Ne radi u v0.1:**
-- vraćanje originalnih vrednosti u odgovor;
-- čitanje ili prikaz odgovora sa sajta;
-- adaptere za pojedinačne sajtove;
-- čuvanje bilo čega na disku, telemetriju, mrežne pozive osim jednokratnog preuzimanja modela;
-- slike, fajlove, druge jezike.
-
-**Osnovno pravilo:** neobrađen ili izmenjen-a-neobrađen tekst nikad ne sme da stigne u polje sajta.
+Chrome-Erweiterung, die Text anonymisiert, **bevor** er in irgendein Eingabefeld im Web gelangt (KI-Chats, E-Mail, Formulare).
+Die Version ist bewusst minimal: nur Filtern und Anzeigen der Änderungen. Originale werden nicht in die Antwort
+zurückgesetzt, nichts wird auf die Festplatte geschrieben, kein Sprachmodell (LLM) innerhalb der Erweiterung.
 
 ---
 
-## 2. Korisnički tok
+## 1. Ziel und Grenzen
+
+**Macht:**
+- erkennt personenbezogene Daten im Text (Deutsch und Englisch) mit einem lokalen Modell;
+- zeigt, was entfernt wurde (rot) und wodurch es ersetzt wurde (grün);
+- fügt den gefilterten Text in das vom Nutzer gewählte Feld ein und sendet ihn.
+
+**Macht (noch) nicht:**
+- Originalwerte in die Antwort zurücksetzen;
+- Antworten der Website lesen oder anzeigen;
+- Adapter für einzelne Websites;
+- irgendetwas auf der Festplatte speichern, Telemetrie, Netzwerkaufrufe außer dem einmaligen Modell-Download;
+- Bilder, Dateien, weitere Sprachen.
+
+**Grundregel:** Unbearbeiteter oder geänderter-aber-nicht-neu-gefilterter Text darf niemals in das Feld der Website gelangen.
+
+---
+
+## 2. Ablauf für den Nutzer
 
 ```
-IDLE ──drag──► TARGETING ──drop na polje──► EDITING ──Enter──► REVIEW ──Send──► SENDING ──► IDLE
-                    │                          ▲                  │
-                    └─drop van polja─► IDLE    └──izmena teksta───┘
+IDLE ──ziehen──► TARGETING ──ablegen auf Feld──► EDITING ──Enter──► REVIEW ──Senden──► SENDING ──► IDLE
+                    │                               ▲                  │
+                    └─ablegen daneben─► IDLE        └──Text geändert───┘
 ```
 
-| Stanje | Šta korisnik vidi | Šta se dešava |
+| Zustand | Was der Nutzer sieht | Was passiert |
 |---|---|---|
-| **IDLE** | Malo stakleno polje uvek u **donjem desnom uglu**, natpis „Glasscheibe — drag onto a text field“. Sajt normalno radi (login itd.). | Ništa. |
-| **TARGETING** | Staklo prati kursor. Polje za unos ispod kursora dobija diskretan okvir („hvata“). | `elementFromPoint` + traženje editabilnog elementa. |
-| **EDITING** | Ploča se raširi preko celog vidljivog dela taba. Sajt iza je blago zatamnjen. Na staklu diskretno „ugravirano“ *Glasscheibe*, označeno mesto za unos. | Korisnik kuca ili lepi. **Shift+Enter** = novi red, **Enter** = obrada. |
-| **REVIEW** | Tekst sa označenim izmenama: original crveno precrtan, pored zelena oznaka (`[PERSON_1]`). Dole dugme **Send**. | Ako korisnik promeni bilo šta → dugme Send nestaje, nazad u EDITING dok se ponovo ne obradi. |
-| **SENDING** | Kratka animacija. | Ubacivanje u zapamćeno polje + slanje (§6). Ploča se vraća u IDLE (dole desno). |
+| **IDLE** | Kleine quadratische Glasscheibe (132 px) immer **rechts am Rand**, senkrecht mittig. Aufschrift „Panzerglass“, darunter klein „Filter“ und „auf ein Eingabefeld ziehen“. Rechts mattweiß „i“ und „?“. Die Website funktioniert normal. | Nichts. |
+| **TARGETING** | Die Scheibe folgt dem Zeiger. Das Eingabefeld unter dem Zeiger bekommt einen dezenten Rahmen. | `elementFromPoint` + Suche nach einem editierbaren Element. |
+| **EDITING** | Die große Scheibe öffnet sich mittig über dem Tab. Die Website dahinter ist leicht abgedunkelt und unscharf. Auf dem Glas dezent „eingraviert“ *Panzerglass Filter*, markierter Eingabebereich. | Nutzer tippt oder fügt ein. **Umschalt+Enter** = neue Zeile, **Enter** = filtern. |
+| **REVIEW** | Text mit markierten Änderungen: Original rot durchgestrichen, daneben grüne Kennung (`[PERSON_1]`). Unten Knopf **Senden**. | Ändert der Nutzer etwas → Senden verschwindet, zurück zu EDITING, bis erneut gefiltert wird. |
+| **SENDING** | Kurze Animation. | Einfügen in das gemerkte Feld + Senden (§6). Die Scheibe kehrt in IDLE zurück. |
 
-- Tekst i istorija obrade ostaju vidljivi u ploči **tokom cele sesije** (kad se ponovo raširi, prethodni unosi su iznad, pomereni nagore).
-- Ploča se može pomerati po ekranu dok je raširena; posle slanja se uvek vraća dole desno.
-- `Esc` vraća ploču u IDLE bez slanja.
+- Text und Verlauf bleiben **während der ganzen Sitzung** in der Scheibe sichtbar (beim erneuten Öffnen stehen frühere Einträge oben).
+- Die große Scheibe lässt sich verschieben; nach dem Senden kehrt sie immer an den rechten Rand zurück.
+- `Esc` bringt die Scheibe ohne Senden in IDLE zurück.
+- „i“ öffnet eine Blase mit Hersteller, Version, Lizenz, Modell/Engine und Standards; „?“ eine Kurzanleitung.
 
 ---
 
-## 3. Arhitektura (Manifest V3)
+## 3. Architektur (Manifest V3)
 
 ```
-┌───────────── tab (bilo koji sajt) ─────────────┐
-│  content script (all_frames)                    │
-│   - drag/drop, target highlight                 │
-│   - zapamćen target element                     │
-│   - ubacivanje teksta + slanje                  │
-│   - montira iframe ►┌───────────────────────┐   │
-│                     │ glass.html (iframe)   │   │
-│                     │  UI ploče, unos,      │   │
-│                     │  prikaz izmena        │   │
-│                     └──────────┬────────────┘   │
-└────────────────────────────────┼────────────────┘
-                                 │ chrome.runtime messaging
-                     ┌───────────▼────────────┐
-                     │ service worker         │  rutiranje poruka,
+┌──────────── Tab (beliebige Website) ────────────┐
+│  Content-Script (all_frames)                    │
+│   - Ziehen/Ablegen, Zielmarkierung              │
+│   - gemerktes Ziel-Element                      │
+│   - Einfügen des Textes + Senden                │
+│   - bindet iframe ein ►┌────────────────────┐   │
+│                        │ glass.html (iframe)│   │
+│                        │  Oberfläche, Ein-  │   │
+│                        │  gabe, Änderungen  │   │
+│                        └─────────┬──────────┘   │
+└──────────────────────────────────┼──────────────┘
+                                   │ chrome.runtime-Nachrichten
+                     ┌─────────────▼──────────┐
+                     │ Service Worker         │  Nachrichten-Routing,
                      │                        │  chrome.debugger (§6)
-                     └───────────┬────────────┘
-                     ┌───────────▼────────────┐
-                     │ offscreen document     │  ENGINE: model,
-                     │                        │  jedan za sve tabove
+                     └─────────────┬──────────┘
+                     ┌─────────────▼──────────┐
+                     │ Offscreen-Dokument     │  ENGINE: Modell,
+                     │                        │  eines für alle Tabs
                      └────────────────────────┘
 ```
 
-- **glass.html u iframe-u** (origin ekstenzije): CSS sajta ne može da pokvari ploču, sajt ne može da pročita šta korisnik kuca. Sajt vidi samo konačan, očišćen tekst.
-- **Engine u offscreen dokumentu**: model (~300 MB u memoriji) se učitava jednom, ne po tabu.
-- **Content script** je tanak: ne vidi sirovi tekst, dobija samo očišćen tekst u trenutku slanja.
+- **glass.html im iframe** (Herkunft der Erweiterung): Das CSS der Website kann die Scheibe nicht zerstören, die Website kann
+  nicht mitlesen, was getippt wird. Die Website sieht nur den fertigen, gefilterten Text.
+- **Engine im Offscreen-Dokument**: Das Modell (ca. 300 MB im Speicher) wird einmal geladen, nicht pro Tab.
+- **Content-Script** ist schlank: Es sieht nie den Rohtext, sondern erhält nur den gefilterten Text im Moment des Sendens.
 
-**Stack (predlog):** TypeScript, Vite (+ CRXJS ili sličan plugin), `@huggingface/transformers` (transformers.js) ili direktno `onnxruntime-web` (WASM). Bez UI frameworka ili sa vrlo malim (Preact/Svelte) — odluka u implementaciji.
-
----
-
-## 4. Engine (detekcija)
-
-- **Model:** `bardsai/eu-pii-anonimization-multilang` (XLM-RoBERTa base, Apache-2.0, BIO oznake, 36 klasa, lista u `config.json` → `id2label`). Ima `onnx/model.onnx` i `onnx/model_quantized.onnx` (INT8).
-  - **Zadatak za implementaciju:** stranica modela navodi noviju, znatno bolju verziju (v3). Proveriti licencu, ONNX dostupnost i veličinu v3; ako je ok, koristiti nju. Odluku zapisati u `DECISIONS.md`.
-  - Početi sa INT8 varijantom; preći na punu samo ako kvalitet na DE/EN test skupu to traži.
-- **Preuzimanje:** pri prvom pokretanju sa Hugging Face-a, zatim keš lokalno (Cache API / IndexedDB). Ekran „preuzimanje modela, x%“ u ploči. Posle toga radi bez mreže.
-- **Obrada:**
-  1. podela teksta na delove koji staju u maksimalnu dužinu modela (granica po rečenici, sa preklapanjem);
-  2. token classification → spajanje BIO tokena u raspone (`start`, `end`, `label`, `score`);
-  3. prag pouzdanosti (početno 0.5, podesiv u kodu); ispod praga → ne menja se;
-  4. zamena unazad (od kraja teksta) da offseti ostanu tačni.
-- **Oznake:** `[LABEL_n]`, npr. `[PERSON_1]`, `[EMAIL_2]`. Imena labela izvedena iz `id2label` (bez `B-`/`I-`), mapiranje na kratka imena u jednoj tabeli.
-- **Konzistentnost u sesiji:** ista vrednost (normalizovana: trim, case-insensitive) uvek dobija istu oznaku tokom sesije, kroz sve unose. Mapa živi samo u memoriji (§7).
-- **Izlaz engina** (jedan objekat): originalni tekst, očišćen tekst, lista raspona sa oznakama. UI crta crveno/zeleno iz liste raspona.
+**Stack:** TypeScript, Vite, `@huggingface/transformers` (transformers.js) mit ONNX Runtime Web (WASM). Kein UI-Framework.
 
 ---
 
-## 5. UI detalji
+## 4. Engine (Erkennung)
 
-- Staklo: `backdrop-filter: blur()` + blaga bela/siva providnost, tanka svetla ivica, senka — „debelo staklo“. Zatamnjenje sajta: poluprovidni crni sloj ispod ploče.
-- „Ugravirano“ *Glasscheibe*: veliki, svetli, jedva vidljiv natpis (npr. `text-shadow` utisnut efekat), ne sme da smeta čitanju.
-- IDLE staklo: ~180×64 px, dole desno, 16 px od ivica, kursor `grab`.
-- Prikaz izmene: `<del>` crveno za original, odmah posle `<span>` zeleno za oznaku. Hover na oznaku pokazuje tip i pouzdanost.
-- Tekst u UI-ju: engleski (nemački kasnije).
-- Iframe ploče: `z-index` maksimalan, `pointer-events` samo kad je ploča raširena ili se vuče; u IDLE prima događaje samo samo staklo.
-
----
-
-## 6. Ubacivanje teksta i slanje
-
-### 6.1 Izbor polja (drop)
-Editabilno = `textarea`, `input` (text/search/email/url), element sa `contenteditable="true"` ili `role="textbox"`. Od elementa ispod kursora ide se nagore do prvog editabilnog pretka. Pamti se referenca na element; ako element nestane iz DOM-a (sajt ga ponovo iscrtao), korisniku poruka „target lost — drag again“.
-
-Polja u ugnježdenim iframe-ovima: content script radi u svim frame-ovima (`all_frames`, `match_about_blank`); frame koji sadrži polje preuzima ubacivanje. Testirati posebno (Gmail).
-
-### 6.2 Ubacivanje teksta
-1. `textarea`/`input`: native value setter (`HTMLTextAreaElement.prototype.value` setter) + `input` događaj (`bubbles: true`) — da React/Vue vide promenu.
-2. `contenteditable` (ProseMirror, Lexical, Quill…): fokus, selekcija na kraj, sintetički `paste` događaj sa `DataTransfer` (`text/plain`). Rezerva: `document.execCommand('insertText')`.
-3. Provera: posle ubacivanja tekst polja mora da sadrži očišćen tekst. Ako ne → strategija iz 6.4 (`Input.insertText`).
-
-### 6.3 Slanje — Enter kao primarni način
-Želja je da slanje bude **Enter**, jer ga prihvata najviše polja.
-
-**Problem:** događaji koje skripta napravi imaju `isTrusted === false`. Browser ih ne tretira kao ljudski unos (ne pokreće podrazumevane akcije), a mnogi sajtovi ih i eksplicitno ignorišu.
-
-**Premošćavanje:** `chrome.debugger` API (Chrome DevTools Protocol). `Input.dispatchKeyEvent` šalje događaje kroz isti put kao pravi taster, pa su `isTrusted === true` — sajt ih ne razlikuje od ljudskog pritiska.
-- Cena: dozvola `debugger` i Chrome pokazuje traku „Glasscheibe started debugging this browser“ dok je debugger prikačen. Prikačiti samo za trenutak slanja i odmah otkačiti.
-- Isti mehanizam nudi `Input.insertText` za pouzdano ubacivanje teksta u bilo koji editor.
-
-### 6.4 Lanac pokušaja (redosled podesiv, za testiranje)
-1. sintetički Enter (`keydown`/`keypress`/`keyup`, `key: "Enter"`, `code: "Enter"`, `keyCode: 13`);
-2. pouzdan Enter preko `chrome.debugger` → `Input.dispatchKeyEvent` (`rawKeyDown`, `char`, `keyUp`);
-3. klik na dugme za slanje pored polja: `button[type=submit]` u istoj formi, ili dugme čiji `aria-label`/tekst sadrži „Send“/„Senden“/„Submit“;
-4. `form.requestSubmit()` ako je polje u formi;
-5. ništa nije uspelo → tekst ostaje u polju, ploča javlja „press Enter to send“.
-
-**Detekcija uspeha** posle svakog koraka (čekanje ~800 ms): polje se ispraznilo ili je zamenjeno, ili je polje uklonjeno iz DOM-a. Ako nema promene → sledeći korak.
-
-U dev modu: log u konzoli koji korak je uspeo na kom sajtu (samo hostname i broj koraka, nikad tekst).
+- **Modell:** `bardsai/eu-pii-anonimization-multilang-v3` (mmBERT/ModernBERT, 307 Mio. Parameter, Apache-2.0, BIO-Labels,
+  37 Entitätstypen, Liste in `config.json` → `id2label`). INT8-Variante `onnx/model_quantized.onnx` (ca. 0,3 GB).
+  Zur vollen Genauigkeit (`fp32`) nur wechseln, wenn der DE/EN-Testsatz es verlangt. Begründung: `DECISIONS.md` (E1).
+- **Download:** beim ersten Start von Hugging Face, danach lokaler Cache (Cache API). Anzeige „Modell wird heruntergeladen, x %“
+  in der Scheibe. Danach funktioniert alles ohne Netz.
+- **Verarbeitung:**
+  1. Text in Stücke teilen, die in die maximale Modelllänge passen (Grenze am Satzende, mit Überlappung);
+  2. Token-Klassifikation → BIO-Tokens zu Bereichen zusammenfassen (`start`, `end`, `label`, `score`);
+  3. Konfidenzschwelle (anfangs 0,5, im Code einstellbar); darunter → keine Änderung;
+  4. Ersetzen von hinten nach vorne (vom Textende), damit die Offsets stimmen.
+- **Kennungen:** `[LABEL_n]`, z. B. `[PERSON_1]`, `[EMAIL_2]`. Namen aus `id2label` (ohne `B-`/`I-`), Abbildung auf Kurznamen in einer Tabelle.
+- **Konsistenz in der Sitzung:** Derselbe Wert (normalisiert: getrimmt, ohne Groß-/Kleinschreibung) bekommt in der Sitzung
+  immer dieselbe Kennung, über alle Eingaben hinweg. Die Tabelle lebt nur im Arbeitsspeicher (§7).
+- **Ausgabe der Engine** (ein Objekt): Originaltext, gefilterter Text, Liste der Bereiche mit Kennungen. Die Oberfläche zeichnet
+  Rot/Grün aus dieser Liste.
 
 ---
 
-## 7. Podaci i privatnost
+## 5. Oberfläche im Detail (Design A „Floatglas“)
 
-- Unos, mapa zamena i istorija sesije: **samo u memoriji**, u `chrome.storage.session` (ne piše na disk, briše se zatvaranjem browsera; preživljava osvežavanje stranice).
-- Nikakav `localStorage`, `IndexedDB` ili fajl za korisničke podatke. IndexedDB/Cache API samo za fajlove modela.
-- Mreža: jedino preuzimanje modela sa Hugging Face-a. Nema telemetrije, nema analitike, nema spoljnih skripti.
-- Stroga CSP za stranice ekstenzije (`wasm-unsafe-eval` dozvoljen samo zbog ONNX/WASM).
-- Logovi nikad ne sadrže korisnički tekst.
-
----
-
-## 8. Test plan
-
-**Test sajtovi:** chatgpt.com, claude.ai, gemini.google.com, Gmail (novi mejl), obična HTML stranica sa `textarea` i `contenteditable` (u repo-u, `test/pages/`).
-
-**Za svaki sajt zapisati:** da li drop prepoznaje polje, da li ubacivanje radi, koji korak iz 6.4 šalje poruku.
-
-**Test tekstovi (DE i EN):** imena, adrese, mejlovi, telefoni, IBAN, datumi rođenja, mešani tekst, tekst bez ličnih podataka (ne sme ništa da menja), isto ime ponovljeno više puta (ista oznaka).
+- Glas: hell bläulich-grünlich getönt, klar, leicht mattiert; **eckig, keine abgerundeten Ecken**; grüne Glaskante, feine
+  Körnung (SVG-Rauschen), weicher Schatten. Weichzeichnung der Website hinter dem Glas 6 px, Abdunklung 22 %.
+- Gleiches Glas, gleiche Kanten für kleine und große Scheibe.
+- „Eingraviert“ *Panzerglass* mit kleinem *Filter* darunter: groß, hell, kaum sichtbar, darf das Lesen nicht stören.
+- Kleine Scheibe: 132 × 132 px, rechts 24 px vom Rand, senkrecht mittig, Zeiger `grab`.
+- Rechts auf beiden Scheiben: mattweißes, „sandgestrahltes“ **i** und **?**; ein Klick öffnet eine schwebende Blase.
+- Änderungsanzeige: `<del>` rot für das Original, direkt danach `<span>` grün für die Kennung. Mauszeiger darüber zeigt Typ und Sicherheit.
+- Alle sichtbaren Texte auf Deutsch.
+- iframe der Scheibe: maximaler `z-index`; im IDLE nimmt nur die Scheibe selbst Ereignisse an.
 
 ---
 
-## 9. Kriterijumi prihvatanja v0.1
+## 6. Einfügen und Senden
 
-1. Na čistoj instalaciji, posle preuzimanja modela, ekstenzija radi bez mreže.
-2. Drag staklo → drop na polje na svih pet test sajtova → ploča se raširi.
-3. Enter obrađuje tekst za < 2 s za 2 000 znakova na prosečnom laptopu (posle prvog učitavanja modela).
-4. Izmene su prikazane crveno/zeleno; isto ime u sesiji uvek ista oznaka.
-5. Izmena teksta posle obrade sakriva Send dok se ponovo ne obradi.
-6. Send ubacuje **samo** očišćen tekst i šalje ga na bar 4 od 5 test sajtova bez ručnog Enter-a.
-7. Posle slanja ploča se vraća dole desno; ponovnim raširenjem prethodni tekst je vidljiv.
-8. Zatvaranje browsera briše sve korisničke podatke; na disku nema ničega osim modela.
+### 6.1 Feldauswahl (Ablegen)
+Editierbar = `textarea`, `input` (text/search/email/url), Element mit `contenteditable="true"` oder `role="textbox"`. Vom Element
+unter dem Zeiger geht es nach oben bis zum ersten editierbaren Vorfahren. Die Referenz auf das Element wird gemerkt; verschwindet
+es aus dem DOM (Website hat neu gerendert), erscheint „Ziel verloren: erneut ziehen“.
+
+Felder in verschachtelten iframes: Das Content-Script läuft in allen Frames (`all_frames`, `match_about_blank`); der Frame mit
+dem Feld übernimmt das Einfügen.
+
+### 6.2 Einfügen des Textes
+1. `textarea`/`input`: nativer Value-Setter (`HTMLTextAreaElement.prototype.value`) + `input`-Ereignis (`bubbles: true`), damit React/Vue die Änderung sehen.
+2. `contenteditable` (ProseMirror, Lexical, Quill …): Fokus, Auswahl, synthetisches `paste`-Ereignis mit `DataTransfer` (`text/plain`). Ersatz: `document.execCommand('insertText')`.
+3. Prüfung: Danach muss das Feld genau den gefilterten Text enthalten. Sonst → `Input.insertText` über `chrome.debugger`.
+
+### 6.3 Senden — Enter als Hauptweg
+Senden soll per **Enter** erfolgen, weil das die meisten Felder akzeptieren.
+
+**Problem:** Per Skript erzeugte Ereignisse haben `isTrusted === false`. Der Browser behandelt sie nicht als menschliche Eingabe,
+und viele Websites ignorieren sie ausdrücklich.
+
+**Lösung:** `chrome.debugger`-API (Chrome DevTools Protocol). `Input.dispatchKeyEvent` schickt Ereignisse über denselben Weg wie
+eine echte Taste, daher `isTrusted === true` — die Website kann sie nicht von einem menschlichen Tastendruck unterscheiden.
+- Preis: Berechtigung `debugger`, und Chrome zeigt kurz die Leiste „… hat mit dem Debuggen dieses Browsers begonnen“.
+  Nur für den Moment des Sendens anhängen und sofort wieder lösen.
+- Derselbe Mechanismus bietet `Input.insertText` für zuverlässiges Einfügen in jeden Editor.
+
+### 6.4 Sendekette (Reihenfolge einstellbar)
+1. synthetisches Enter (`keydown`/`keypress`/`keyup`, `key: "Enter"`, `keyCode: 13`);
+2. echtes Enter über `chrome.debugger` → `Input.dispatchKeyEvent` (`rawKeyDown`, `char`, `keyUp`);
+3. Klick auf den Senden-Knopf neben dem Feld: `button[type=submit]` im selben Formular oder ein Knopf, dessen `aria-label`/Text „Send“/„Senden“/„Submit“ enthält;
+4. `form.requestSubmit()`, wenn das Feld in einem Formular steht;
+5. nichts hat funktioniert → Text bleibt im Feld, die Scheibe meldet „Text eingefügt: zum Senden Enter drücken“.
+
+**Erfolgserkennung** nach jedem Schritt (ca. 800 ms warten): Feld geleert oder ersetzt, oder aus dem DOM entfernt. Ohne Änderung → nächster Schritt.
+
+Im Entwicklermodus: Konsolenprotokoll, welcher Schritt auf welcher Website funktioniert hat (nur Hostname und Schrittnummer, nie Text).
+
+### 6.5 Andere Browser
+- **Edge, Brave, Opera, Vivaldi** (Chromium): wie Chrome, inklusive `chrome.debugger`.
+- **Firefox, Safari:** keine `debugger`-API, daher kein echtes Enter aus der Erweiterung. Optionen: Knopfsuche (bricht bei
+  Layoutänderungen), ein kleines Hilfsprogramm des Installers, das eine echte Taste auf Betriebssystemebene drückt (Native Messaging),
+  oder als sicherer Rückfall: Text einfügen und der Nutzer drückt selbst Enter.
 
 ---
 
-## 10. Predlog strukture repo-a
+## 7. Daten und Datenschutz
+
+- Eingabe, Kennungstabelle und Sitzungsverlauf: **nur im Arbeitsspeicher**, in `chrome.storage.session` (wird nicht auf die
+  Festplatte geschrieben, wird beim Schließen des Browsers gelöscht; übersteht ein Neuladen der Seite).
+- Kein `localStorage`, keine `IndexedDB`, keine Datei für Nutzerdaten. Cache API nur für die Modelldateien.
+- Netzwerk: nur der Modell-Download von Hugging Face. Keine Telemetrie, keine Analyse, keine fremden Skripte.
+- Strenge CSP für Seiten der Erweiterung (`wasm-unsafe-eval` nur wegen ONNX/WASM).
+- Protokolle enthalten niemals Nutzertext.
+
+---
+
+## 8. Testplan
+
+**Test-Websites:** chatgpt.com, claude.ai, gemini.google.com, Gmail (neue Mail), einfache HTML-Seite mit `textarea` und
+`contenteditable` (im Repo, `test/pages/`).
+
+**Für jede Website notieren:** Erkennt das Ablegen das Feld, funktioniert das Einfügen, welcher Schritt aus 6.4 sendet die Nachricht.
+
+**Testtexte (DE und EN):** Namen, Adressen, E-Mails, Telefonnummern, IBAN, Geburtsdaten, gemischter Text, Text ohne
+personenbezogene Daten (darf nichts ändern), derselbe Name mehrfach (gleiche Kennung).
+
+---
+
+## 9. Abnahmekriterien
+
+1. Bei einer frischen Installation funktioniert die Erweiterung nach dem Modell-Download ohne Netz.
+2. Scheibe ziehen → auf ein Feld ablegen → die große Scheibe öffnet sich, auf allen fünf Test-Websites.
+3. Enter filtert 2 000 Zeichen in < 2 s auf einem durchschnittlichen Laptop (nach dem ersten Laden des Modells).
+4. Änderungen werden rot/grün angezeigt; derselbe Name hat in der Sitzung immer dieselbe Kennung.
+5. Eine Änderung nach dem Filtern blendet Senden aus, bis erneut gefiltert wurde.
+6. Senden fügt **nur** den gefilterten Text ein und sendet ihn auf mindestens 4 von 5 Test-Websites ohne manuelles Enter.
+7. Nach dem Senden kehrt die Scheibe an den rechten Rand zurück; beim erneuten Öffnen ist der frühere Text sichtbar.
+8. Das Schließen des Browsers löscht alle Nutzerdaten; auf der Festplatte liegt nichts außer dem Modell.
+
+---
+
+## 10. Aufbau des Repos
 
 ```
-glasscheibe/
+panzerglass-filter/
   manifest.json
   src/
-    content/      # drag, target, insert, send chain
-    glass/        # glass.html + UI
-    offscreen/    # engine: model load, inference, span merge
-    background/   # service worker, messaging, chrome.debugger
-    shared/       # tipovi poruka, label mapa
-  test/pages/     # lokalne test stranice
+    content/      # Ziehen, Ziel, Einfügen, Sendekette
+    glass/        # glass.html + Oberfläche
+    offscreen/    # Engine: Modell laden, Inferenz, Bereiche
+    background/   # Service Worker, Nachrichten, chrome.debugger
+    shared/       # Nachrichtentypen, Label-Tabelle, Info-/Hilfetexte
+  test/pages/     # lokale Testseiten
   SPEC.md
   DECISIONS.md
+  LICENSE
 ```
 
 ---
 
-## 11. Otvorena pitanja (za kasnije verzije)
+## 11. Offene Fragen (für spätere Versionen)
 
-- Vraćanje originala u odgovor (potrebno čitanje odgovora → adapteri po sajtu).
-- Regex sloj za stvari koje model propušta (IBAN checksum, API ključevi, lozinke).
-- Provera konteksta (može li se osoba prepoznati i bez imena).
-- Zaštitni promptovi i dummy upiti (1–2 %) za merenje reakcije.
-- Slike i fajlovi.
+- Originale in die Antwort zurücksetzen (erfordert Lesen der Antwort → Adapter pro Website).
+- Regex-Schicht für das, was das Modell übersieht (IBAN-Prüfsumme, API-Schlüssel, Passwörter).
+- Kontextprüfung (ist eine Person auch ohne Namen erkennbar?).
+- Schutz-Prompts und Dummy-Anfragen (1–2 %) zur Messung der Reaktion.
+- Bilder und Dateien.
+- Installer (Windows .exe) mit Modell-Download, Firefox-/Safari-Fassung.

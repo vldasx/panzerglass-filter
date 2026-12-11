@@ -1,23 +1,25 @@
-// Texts for the "i" (about) and "?" (help) bubbles. One place, so renaming / translating is one edit.
+// Texte für die Blasen „i“ (Info) und „?“ (Hilfe). Alles an einer Stelle: Umbenennen oder Übersetzen ist eine Änderung.
 
-export const APP_NAME = 'Glasscheibe';
+export const APP_NAME = 'Panzerglass';
+export const APP_SUBTITLE = 'Filter';
+export const APP_FULL_NAME = `${APP_NAME} ${APP_SUBTITLE}`;
 export const APP_VERSION = '1.0.2';
 
 export const ABOUT = {
   vendor: 'Miletin software',
-  license: 'PolyForm Noncommercial 1.0.0 — free for non-commercial use',
-  model: 'bardsai/eu-pii-anonimization-multilang-v3 (307M parameters, INT8 ONNX, ~300 MB, Apache-2.0)',
-  engine: 'transformers.js + ONNX Runtime Web (WASM), runs fully offline in the browser',
+  license: 'PolyForm Strict 1.0.0: kostenlos für nicht-kommerzielle Nutzung, keine Weitergabe oder Änderung',
+  model: 'bardsai/eu-pii-anonimization-multilang-v3 (307 Mio. Parameter, INT8 ONNX, ca. 300 MB, Apache-2.0)',
+  engine: 'transformers.js + ONNX Runtime Web (WASM), läuft vollständig offline im Browser',
   standards: [
-    'GDPR / DSGVO: privacy by design (Art. 25), data minimisation (Art. 5)',
-    'No telemetry, nothing written to disk except the model',
+    'DSGVO: Datenschutz durch Technikgestaltung (Art. 25), Datenminimierung (Art. 5)',
+    'Keine Telemetrie, außer dem Modell wird nichts auf die Festplatte geschrieben',
     'Chrome Manifest V3',
   ],
 };
 
 export const HELP = [
-  'Drag the small glass onto a text field.',
-  'Type or paste. Enter = clean, Shift+Enter = new line.',
-  'Check red (removed) and green (replacement), then Send.',
-  'Esc closes the glass without sending.',
+  'Die kleine Scheibe auf ein Eingabefeld ziehen.',
+  'Text tippen oder einfügen. Enter = filtern, Umschalt+Enter = neue Zeile.',
+  'Rot (entfernt) und Grün (Ersatz) prüfen, dann Senden.',
+  'Esc schließt die Scheibe, ohne zu senden.',
 ];

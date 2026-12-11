@@ -54,7 +54,7 @@ check('glass iframe mounted', !!glass());
 // drag the tile from its idle position onto a field
 async function dragTo(selector, frameSelector) {
   const tileBox = await page.evaluate(() => {
-    const host = document.querySelector('glasscheibe-root');
+    const host = document.querySelector('panzerglass-root');
     return !!host;
   });
   if (!tileBox) throw new Error('no host');
@@ -147,7 +147,7 @@ await glass().evaluate(() => { document.getElementById('loader').hidden = true; 
 await glass().locator('#send').click();
 await page.waitForTimeout(1200);
 const lostHint = await glass().evaluate(() => document.getElementById('tileHint').textContent);
-check('re-rendered field → target lost', lostHint.includes('target lost'), lostHint);
+check('re-rendered field → target lost', lostHint.includes('Ziel verloren'), lostHint);
 check('history kept in session', (await glass().evaluate(() => document.querySelectorAll('#history li').length)) >= 0);
 
 // drop outside a field

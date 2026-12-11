@@ -1,121 +1,130 @@
-# Decisions — Glasscheibe v0.1
+# Entscheidungen — Panzerglass Filter
 
-Short log of choices made during implementation. Newest at the bottom.
+Kurzes Protokoll der Entscheidungen während der Umsetzung. Neueste unten.
 
-## D1 — Model: v3 instead of v1
+## E1 — Modell: v3 statt v1
 
-**Decision:** use `bardsai/eu-pii-anonimization-multilang-v3`, INT8 (`onnx/model_quantized.onnx`).
+**Entscheidung:** `bardsai/eu-pii-anonimization-multilang-v3`, INT8 (`onnx/model_quantized.onnx`).
 
-Checked on the model card (Dec 2026):
+Geprüft auf der Modellkarte (Dez. 2026):
 
-| | v1 (in the spec) | v3 |
+| | v1 (ursprünglich) | v3 |
 |---|---|---|
-| License | Apache-2.0 | Apache-2.0, not gated |
-| Base | XLM-RoBERTa base | jhu-clsp/mmBERT-base (ModernBERT), 307M params |
-| ONNX | `model.onnx`, `model_quantized.onnx` | `onnx/model.onnx` (FP32, 1.2 GB), `onnx/model_quantized.onnx` (dynamic INT8, ~0.3 GB) |
-| Labels | 36 classes, BIO | 37 entity types, BIO (list in `config.json` → `id2label`) |
-| Context | 512 | up to 8192; card recommends 512-token windows, 128 overlap |
-| PIIMB masking F2 (avg of 6 sets) | 0.685 | 0.927 |
-| Real-text strict (455 spans) | 0.885 | 0.980 |
+| Lizenz | Apache-2.0 | Apache-2.0, ohne Zugangsbeschränkung |
+| Basis | XLM-RoBERTa base | jhu-clsp/mmBERT-base (ModernBERT), 307 Mio. Parameter |
+| ONNX | `model.onnx`, `model_quantized.onnx` | `onnx/model.onnx` (FP32, 1,2 GB), `onnx/model_quantized.onnx` (dynamisches INT8, ca. 0,3 GB) |
+| Labels | 36 Klassen, BIO | 37 Entitätstypen, BIO (Liste in `config.json` → `id2label`) |
+| Kontext | 512 | bis 8192; Karte empfiehlt 512-Token-Fenster, 128 Überlappung |
+| PIIMB Masking F2 (Mittel aus 6 Sätzen) | 0,685 | 0,927 |
+| Echttext strikt (455 Bereiche) | 0,885 | 0,980 |
 
-License, ONNX availability and size are all fine, and quality is clearly better, so v3 it is.
-Switching back is one line: `MODEL_ID` in `src/shared/config.ts` (the decoder reads labels from `id2label`, so v1 also works).
-INT8 first; move to `MODEL_DTYPE = 'fp32'` only if the DE/EN test set needs it.
+Lizenz, ONNX-Verfügbarkeit und Größe passen, die Qualität ist klar besser, also v3.
+Zurückwechseln ist eine Zeile: `MODEL_ID` in `src/shared/config.ts` (der Decoder liest die Labels aus `id2label`, daher geht auch v1).
+Zuerst INT8; auf `MODEL_DTYPE = 'fp32'` nur wechseln, wenn der DE/EN-Testsatz es verlangt.
 
-**Not yet verified:** an actual inference run with v3 in the browser. Hugging Face was unreachable from the build sandbox,
-so the first real model load happens on your machine. transformers.js 4.3.2 does ship `ModernBertForTokenClassification`.
+**Noch nicht geprüft:** ein echter Inferenzlauf mit v3 im Browser. Hugging Face war aus der Build-Umgebung nicht erreichbar,
+der erste echte Modell-Ladevorgang passiert daher auf deinem Rechner. transformers.js 4.3.2 enthält `ModernBertForTokenClassification`.
 
-## D2 — Runtime: transformers.js 4.3.2 (WASM), not raw onnxruntime-web
+## E2 — Laufzeit: transformers.js 4.3.2 (WASM), nicht direkt onnxruntime-web
 
-transformers.js gives tokenizer + model loading + Cache API caching + progress events. We use it only for that;
-pipelines are not used because the token-classification pipeline has no character offsets and no sliding window.
+transformers.js liefert Tokenizer, Modell-Laden, Cache-API-Caching und Fortschrittsereignisse. Nur dafür wird es genutzt;
+Pipelines werden nicht verwendet, weil die Token-Klassifikations-Pipeline keine Zeichen-Offsets und kein Schiebefenster hat.
 
-- ORT WASM is served from the extension (`dist/ort/`). transformers.js defaults to a jsDelivr CDN and to blob: URLs for
-  the WASM factory; both are switched off (`wasmPaths` → extension URL, `useWasmCache = false`). MV3 forbids remote code anyway.
-- Manifest sets COOP/COEP for extension pages → offscreen document is `crossOriginIsolated` → multi-threaded WASM (up to 4 threads).
-  Verified in Chrome: `crossOriginIsolated === true`.
-- Device is `wasm`. WebGPU could be tried later for speed (`device: 'webgpu'`), but WASM is the safe default.
+- ORT-WASM wird aus der Erweiterung geladen (`dist/ort/`). transformers.js nutzt standardmäßig ein jsDelivr-CDN und blob:-URLs
+  für die WASM-Fabrik; beides ist abgeschaltet (`wasmPaths` → URL der Erweiterung, `useWasmCache = false`). MV3 verbietet Fremdcode ohnehin.
+- Das Manifest setzt COOP/COEP für Seiten der Erweiterung → Offscreen-Dokument ist `crossOriginIsolated` → mehrfädiges WASM (bis 4 Threads).
+  In Chrome geprüft: `crossOriginIsolated === true`.
+- Gerät ist `wasm`. WebGPU kann später für mehr Tempo ausprobiert werden (`device: 'webgpu'`), WASM ist die sichere Vorgabe.
 
-## D3 — Offsets and decoding
+## E3 — Offsets und Dekodierung
 
-transformers.js tokenizers return no offset mapping, so `align.ts` rebuilds token→character offsets by matching token bytes
-against the UTF-8 text (handles SentencePiece `▁`, `<0xNN>` byte fallback and GPT-2 byte-level BPE; resyncs on mismatch).
+transformers.js-Tokenizer liefern keine Offset-Zuordnung, daher baut `align.ts` die Zuordnung Token → Zeichen neu auf, indem
+Token-Bytes gegen den UTF-8-Text abgeglichen werden (behandelt SentencePiece `▁`, `<0xNN>`-Byte-Fallback und GPT-2-Byte-BPE;
+synchronisiert sich bei Abweichungen neu).
 
-Decoding (`decode.ts`) follows the model card's reference decoder (`pii_detector.py`), in word-level form:
-words split on whitespace and `,;|"<>()[]{}*^`, edge punctuation trimmed; per-word average of token probabilities;
-label = argmax over {O, entity types}; adjacent same-type words merge across light punctuation unless the next word starts
-with a strong `B-` (≥ 0.5); format checks (phone ≥ 5 digits, identifiers ≥ 2 digits, links must look like links);
-regex e-mails always win. Then the spec's threshold: span score (mean entity probability) < 0.5 → left unchanged.
+Die Dekodierung (`decode.ts`) folgt dem Referenz-Decoder der Modellkarte (`pii_detector.py`) auf Wortebene: Wörter getrennt an
+Leerraum und `,;|"<>()[]{}*^`, Randsatzzeichen entfernt; pro Wort Mittelwert der Token-Wahrscheinlichkeiten; Label = argmax über
+{O, Entitätstypen}; benachbarte Wörter gleichen Typs werden über leichte Satzzeichen verbunden, außer das nächste Wort beginnt
+mit einem starken `B-` (≥ 0,5); Formatprüfungen (Telefon ≥ 5 Ziffern, Kennnummern ≥ 2 Ziffern, Links müssen wie Links aussehen);
+E-Mails per Regex gewinnen immer. Danach die Schwelle der Spezifikation: Bereichswert (mittlere Entitätswahrscheinlichkeit) < 0,5 → unverändert.
 
-Windows: 512 tokens incl. special tokens, 128 overlap, cut at a sentence end when one is in the last 128 tokens;
-token probabilities from overlapping windows are averaged.
+Fenster: 512 Token inkl. Spezial-Token, 128 Überlappung, Schnitt an einem Satzende, wenn eines in den letzten 128 Token liegt;
+Token-Wahrscheinlichkeiten aus überlappenden Fenstern werden gemittelt.
 
-## D4 — Tags
+## E4 — Kennungen
 
-- Format `[SHORT_n]`, counter **per label**: `[PERSON_1]`, `[PERSON_2]`, `[EMAIL_1]`. (The spec's example `[EMAIL_2]` could also
-  mean one global counter; per-label reads better and is easy to change in `tagger.ts`.)
-- Short names: one table in `src/shared/labels.ts`. Unknown labels fall back to the model's name.
-- Consistency key = value trimmed, whitespace collapsed, lower-cased. The key is label-agnostic: if the model later labels the
-  same value differently, it still gets its first tag.
-- `IGNORED_LABELS` in config is empty: every class the model emits is replaced, including `DATE_TIME` and `FINANCIAL_AMOUNT`.
-  **Open question for you:** should generic dates/amounts stay untouched? It affects "text without PII must not change".
+- Format `[KURZ_n]`, Zähler **pro Label**: `[PERSON_1]`, `[PERSON_2]`, `[EMAIL_1]`. (Ein globaler Zähler wäre in `tagger.ts` leicht umzustellen.)
+- Kurznamen: eine Tabelle in `src/shared/labels.ts`. Unbekannte Labels behalten den Namen des Modells.
+- Konsistenzschlüssel = Wert getrimmt, Leerraum zusammengefasst, kleingeschrieben. Der Schlüssel ist label-unabhängig: Gibt das
+  Modell demselben Wert später ein anderes Label, behält er seine erste Kennung.
+- `IGNORED_LABELS` in der Konfiguration ist leer: Jede Klasse, die das Modell ausgibt, wird ersetzt, auch `DATE_TIME` und
+  `FINANCIAL_AMOUNT`. **Offene Frage:** Sollen allgemeine Daten/Beträge unverändert bleiben? Das betrifft „Text ohne personenbezogene Daten darf sich nicht ändern“.
 
-## D5 — Where state lives
+## E5 — Wo der Zustand liegt
 
-- Offscreen engine is stateless with respect to user data.
-- Service worker owns the session tag map and the "last processed result" per tab in `chrome.storage.session`
-  (memory only, cleared when the browser closes, survives page reload). Access level stays `TRUSTED_CONTEXTS`, so content
-  scripts and pages cannot read it.
-- Glass UI keeps draft + history per tab in `chrome.storage.session` (`ui:<tabId>`), deleted when the tab closes.
-- No `localStorage`, no IndexedDB for user data. Cache API holds only model files (transformers.js cache).
+- Die Offscreen-Engine hält keine Nutzerdaten.
+- Der Service Worker besitzt die Kennungstabelle der Sitzung und das „letzte gefilterte Ergebnis“ pro Tab in `chrome.storage.session`
+  (nur Arbeitsspeicher, beim Schließen des Browsers gelöscht, übersteht Neuladen). Zugriffsebene bleibt `TRUSTED_CONTEXTS`, Content-Scripts
+  und Seiten können es nicht lesen.
+- Die Scheibe hält Entwurf und Verlauf pro Tab in `chrome.storage.session` (`ui:<tabId>`), gelöscht beim Schließen des Tabs.
+- Kein `localStorage`, keine IndexedDB für Nutzerdaten. Die Cache API enthält nur Modelldateien.
 
-## D6 — Guarantee that only cleaned text reaches the site
+## E6 — Garantie: Nur gefilterter Text erreicht die Website
 
-- Raw text path: glass iframe → `chrome.runtime` → SW → dedicated Port → offscreen. Never `postMessage`, never broadcast
-  (the SW talks to the engine over a Port, not `runtime.sendMessage`, so other extension contexts never see it).
-- On Send the glass sends only a **result id**. The SW looks up its own copy of the cleaned text for that id and passes it to the
-  frame that owns the target. A stale id is refused. The `chrome.debugger` `Input.insertText` path also uses the SW's copy,
-  never text from the page side.
-- Insertion **replaces** the field's content and is verified to equal the cleaned text before any send step runs.
-- glass ↔ content script `postMessage` carries only coordinates and state, and the content script checks
-  `event.source === iframe.contentWindow && event.origin === extension origin`.
+- Weg des Rohtexts: Scheiben-iframe → `chrome.runtime` → Service Worker → eigener Port → Offscreen. Nie `postMessage`, nie Broadcast.
+- Beim Senden schickt die Scheibe nur eine **Ergebnis-ID**. Der Service Worker sucht seine eigene Kopie des gefilterten Texts zu
+  dieser ID und gibt sie an den Frame mit dem Ziel. Eine veraltete ID wird abgelehnt. Auch `Input.insertText` über `chrome.debugger`
+  nutzt die Kopie des Service Workers, nie Text von der Seite.
+- Das Einfügen **ersetzt** den Feldinhalt und wird geprüft (muss dem gefilterten Text entsprechen), bevor ein Sendeschritt läuft.
+- `postMessage` zwischen Scheibe und Content-Script trägt nur Koordinaten und Zustände; das Content-Script prüft
+  `event.source === iframe.contentWindow && event.origin === Herkunft der Erweiterung`.
 
-## D7 — Drag & drop mechanics
+## E7 — Ziehen und Ablegen
 
-- The tile is the iframe itself; while dragging, the parent moves the iframe under the cursor.
-- Pointer capture does not survive the cursor leaving an out-of-process iframe, so during a drag the parent shows a transparent
-  full-viewport shield (in our closed shadow root) that receives the pointer. This also stops nested iframes from swallowing events.
-- Nested frames: the top frame forwards the drop point (coordinates only) to the iframe under the cursor; that frame's content
-  script resolves it and claims the target with the SW. The SW accepts a claim only while the top frame is waiting for one (1.5 s).
-- `backdrop-filter` inside the iframe cannot see the page, so the blur and dimming are drawn by the parent (a "pane" element
-  under the panel, sized from the panel's rect); the iframe draws tint, edge, shadow and the engraving.
+- Die kleine Scheibe ist der iframe selbst; beim Ziehen bewegt die Elternseite den iframe unter dem Zeiger.
+- Pointer-Capture überlebt das Verlassen eines Out-of-Process-iframes nicht, daher zeigt die Elternseite beim Ziehen eine
+  durchsichtige Abdeckung über den ganzen Viewport (in unserem geschlossenen Shadow-Root), die den Zeiger empfängt.
+- Verschachtelte Frames: Der oberste Frame gibt den Ablegepunkt (nur Koordinaten) an den iframe unter dem Zeiger weiter; dessen
+  Content-Script findet das Feld und meldet es beim Service Worker an (nur während der oberste Frame darauf wartet, 1,5 s).
+- `backdrop-filter` im iframe sieht die Seite nicht, daher zeichnet die Elternseite Weichzeichnung und Abdunklung
+  (ein „pane“-Element unter der Scheibe); der iframe zeichnet Tönung, Kante, Schatten und Gravur.
 
-## D8 — Send chain
+## E8 — Sendekette
 
-Order in `SEND_CHAIN` (config): synthetic Enter → trusted Enter via `chrome.debugger` → click Send/Senden/Submit button →
-`form.requestSubmit()`. Success = field removed, emptied or no longer holding the text (polled for 800 ms).
-If the trusted Enter only added a newline, the field is reset to the exact cleaned text before the next step.
-Debugger is attached per action and detached immediately.
+Reihenfolge in `SEND_CHAIN` (Konfiguration): synthetisches Enter → echtes Enter über `chrome.debugger` → Klick auf Senden-/Send-/Submit-Knopf
+→ `form.requestSubmit()`. Erfolg = Feld entfernt, geleert oder enthält den Text nicht mehr (800 ms Abfrage).
+Hat das echte Enter nur eine neue Zeile eingefügt, wird das Feld vor dem nächsten Schritt wieder auf genau den gefilterten Text gesetzt.
+Der Debugger wird pro Aktion angehängt und sofort wieder gelöst.
 
-## D9 — Build
+## E9 — Build
 
-Vite 8 without CRXJS: one build for extension pages + module service worker, a second build for the content script as a
-classic IIFE (MV3 content scripts cannot be ES modules). `scripts/postbuild.mjs` copies the manifest and ORT files.
-No UI framework; the panel is ~300 lines of plain TypeScript.
+Vite 8 ohne CRXJS: ein Build für Erweiterungsseiten + Modul-Service-Worker, ein zweiter für das Content-Script als klassisches IIFE
+(MV3-Content-Scripts können keine ES-Module sein). `scripts/postbuild.mjs` kopiert Manifest und ORT-Dateien.
+Kein UI-Framework; die Scheibe sind rund 400 Zeilen reines TypeScript.
 
-## Known limitations / to check on real sites
+## E10 — Glasdesign A („Floatglas“), Version 1.0.2
 
-- First real model run (D1).
-- Programmatic `focus()` into a cross-origin iframe can be refused by Chrome without a user gesture; Gmail's compose body is
-  not in an iframe today, but this needs the §8 test.
-- Pages with very strict CSP `frame-src` might block the extension iframe in theory; Chrome normally exempts extension resources.
-- Playwright note: after `chrome.debugger` has been used, Playwright's CDP mouse no longer reaches the extension iframe, so the
-  E2E smoke test starts a fresh browser per case. Real mouse input is not affected by this.
+Aus vier Vorschlägen gewählt (Floatglas, satiniert, dickes Panzerglas, Riffelglas). Überall eckige Kanten, hell bläulich-grüne Tönung,
+grüne Glaskante, feine Körnung (Inline-SVG `feTurbulence`), Weichzeichnung der Seite auf 6 px und Abdunklung auf 22 % reduziert,
+damit das Glas durchsichtiger wirkt. Die kleine Scheibe ist ein 132-px-Quadrat am rechten Rand, senkrecht mittig.
+Mattweißes „i“ (Info) und „?“ (Hilfe) rechts auf beiden Scheiben; die Texte der Blasen stehen in `src/shared/about.ts`.
+Für eine Blase an der kleinen Scheibe wird der iframe nach links vergrößert (`tip`-Modus); ein eigenes `tilepane` hält die
+Weichzeichnung nur unter der Scheibe.
 
-## D10 — Glass design A ("float glass"), v1.0.2
+## E11 — Name, Sprache, Lizenz
 
-Chosen from four proposals (float, satin, thick armoured, reeded). Square edges everywhere, light blue-green tint,
-green glass edge, fine noise grain (inline SVG `feTurbulence`), page blur reduced to 6 px and dimming to 22 % so the
-glass is more transparent. Idle tile is a 132 px square at the right edge, vertically centred.
-Frosted white "i" (about) and "?" (help) on the right side of both panes; bubble texts live in `src/shared/about.ts`.
-For a bubble on the idle tile the iframe grows to the left (`tip` mode); a separate `tilepane` keeps the blur under the tile only.
+- Name **Panzerglass Filter**: groß „Panzerglass“, darunter klein „Filter“. Name und Untertitel stehen an einer Stelle (`src/shared/about.ts`).
+  Hinweis: „PanzerGlass“ ist eine eingetragene Marke eines Herstellers von Displayschutzgläsern; vor einer Veröffentlichung im
+  Chrome Web Store sollte das geprüft werden.
+- Alle sichtbaren Texte und die Dokumentation auf Deutsch. Quelltext-Bezeichner und Code-Kommentare bleiben Englisch.
+- Lizenz **PolyForm Strict 1.0.0**: kostenlos für nicht-kommerzielle Zwecke, keine Weitergabe, keine Änderungen.
+  Das Modell selbst bleibt unter seiner eigenen Lizenz Apache-2.0 und wird nicht mitgeliefert, sondern von Hugging Face geladen.
+
+## Bekannte Einschränkungen / auf echten Websites zu prüfen
+
+- Erster echter Modelllauf (E1).
+- Programmatischer `focus()` in einen Cross-Origin-iframe kann von Chrome ohne Nutzergeste abgelehnt werden; der Gmail-Editor ist
+  heute nicht in einem iframe, braucht aber den Test aus §8.
+- Seiten mit sehr strenger CSP `frame-src` könnten das iframe der Erweiterung theoretisch blockieren; Chrome nimmt Erweiterungsressourcen normalerweise aus.
+- Playwright-Hinweis: Nachdem `chrome.debugger` benutzt wurde, erreicht Playwrights CDP-Maus das iframe der Erweiterung nicht mehr,
+  daher startet der E2E-Smoke-Test pro Fall einen frischen Browser. Echte Mauseingaben sind davon nicht betroffen.

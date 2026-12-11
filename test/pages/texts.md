@@ -1,8 +1,8 @@
-# Test texts (spec §8)
+# Testtexte (Spezifikation §8)
 
-Paste each into the glass pane, press Enter, check the red/green changes.
+Jeden Text in die Scheibe einfügen, Enter drücken, die roten/grünen Änderungen prüfen.
 
-## EN
+## EN (englische Testtexte)
 1. Names: `Yesterday I met Sarah Connor and her brother John Connor at the station.`
 2. Address: `Please ship it to 221B Baker Street, London NW1 6XE, United Kingdom.`
 3. E-mail / phone: `Reach me at sarah.connor@example.com or +44 20 7946 0958.`

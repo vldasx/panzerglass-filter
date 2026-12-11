@@ -1,8 +1,9 @@
 {
   "manifest_version": 3,
-  "name": "Glasscheibe",
+  "name": "Panzerglass Filter",
   "version": "1.0.2",
-  "description": "Anonymizes text locally before it reaches a web input field.",
+  "description": "Anonymisiert Text lokal, bevor er ein Eingabefeld im Web erreicht.",
+  "author": "Miletin software",
   "minimum_chrome_version": "120",
   "permissions": ["offscreen", "storage", "debugger"],
   "background": { "service_worker": "background/sw.js", "type": "module" },

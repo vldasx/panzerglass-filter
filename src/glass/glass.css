@@ -53,10 +53,11 @@ html, body { margin: 0; height: 100%; background: transparent; overflow: hidden;
 /* the tile sits at the right edge, vertically centred; same rule works for the idle iframe (tile-sized) and the bigger "tip" iframe */
 .tile { position: fixed; right: 0; top: 50%; width: var(--tile); height: var(--tile); transform: translateY(-50%);
   cursor: grab; user-select: none; touch-action: none; }
-.tile-text { position: absolute; left: 12px; right: 40px; bottom: 12px; display: flex; flex-direction: column; gap: 2px; z-index: 1; }
+.tile-text { position: absolute; left: 12px; right: 10px; bottom: 11px; display: flex; flex-direction: column; gap: 0; z-index: 1; }
 .tile:active, body.targeting .tile { cursor: grabbing; }
-.tile-name { font-weight: 700; font-size: 13px; color: #0f2a2c; }
-.tile-hint { font-size: 11px; color: rgba(14,40,42,.8); line-height: 1.25; }
+.tile-name { font-weight: 800; font-size: 16px; line-height: 1.1; letter-spacing: .01em; color: #0f2a2c; }
+.tile-sub { font-size: 10px; font-weight: 600; letter-spacing: .28em; text-transform: uppercase; color: rgba(14,48,50,.75); margin: 1px 0 4px 1px; }
+.tile-hint { font-size: 10.5px; color: rgba(14,40,42,.8); line-height: 1.2; }
 body.targeting .tile { box-shadow: inset 0 0 0 1px #fff, inset 0 0 0 3px rgba(80,190,165,.9), 0 18px 50px rgba(0,0,0,.3); }
 body:not(.idle):not(.targeting) .tile { display: none; }
 body.idle .panel, body.targeting .panel { display: none; }
@@ -69,7 +70,9 @@ body.idle .panel, body.targeting .panel { display: none; }
 
 .engraving { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none;
   font-size: clamp(56px, 10vw, 120px); font-weight: 800; letter-spacing: .03em; color: rgba(255,255,255,.10);
-  text-shadow: 0 1px 1px rgba(255,255,255,.4), 0 -1px 1px rgba(0,40,40,.10); user-select: none; z-index: 0; }
+  text-shadow: 0 1px 1px rgba(255,255,255,.4), 0 -1px 1px rgba(0,40,40,.10); user-select: none; z-index: 0; flex-direction: column; line-height: 1; }
+.eng-sub { font-size: .22em; font-weight: 600; letter-spacing: .5em; text-transform: uppercase; margin-top: .25em; padding-left: .5em; }
+.title-sub { font-weight: 500; letter-spacing: .3em; opacity: .8; }
 
 .handle { display: flex; align-items: center; gap: 8px; padding: 14px 60px 6px 22px; cursor: move; user-select: none; position: relative; z-index: 1; }
 .title { font-size: 12px; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }

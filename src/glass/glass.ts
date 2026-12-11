@@ -3,7 +3,7 @@
 
 import type { GlassToParent, ParentToGlass, ToBackground, ToGlass, ProcessResponse, DeliverResponse } from '../shared/messages.ts';
 import type { EngineStatus, HistoryEntry, ProcessResult, TaggedSpan } from '../shared/types.ts';
-import { ABOUT, APP_NAME, APP_VERSION, HELP } from '../shared/about.ts';
+import { ABOUT, APP_FULL_NAME, APP_NAME, APP_SUBTITLE, APP_VERSION, HELP } from '../shared/about.ts';
 
 type State = 'idle' | 'targeting' | 'editing' | 'review' | 'sending';
 
@@ -68,7 +68,7 @@ function renderHistory() {
     li.append(renderDiff(h.original, h.spans));
     const meta = document.createElement('span');
     meta.className = 'meta';
-    meta.textContent = `sent ${new Date(h.sentAt).toLocaleTimeString()}`;
+    meta.textContent = `gesendet ${new Date(h.sentAt).toLocaleTimeString('de-DE')}`;
     li.append(meta);
     return li;
   }));
@@ -80,8 +80,8 @@ function setStatus(text: string, error = false) {
 }
 
 function hintFor(s: State) {
-  if (s === 'editing') return 'Enter = clean · Shift+Enter = new line · Esc = close';
-  if (s === 'review') return 'Check the changes, then Send. Any edit returns to editing.';
+  if (s === 'editing') return 'Enter = filtern · Umschalt+Enter = neue Zeile · Esc = schließen';
+  if (s === 'review') return 'Änderungen prüfen, dann Senden. Jede Bearbeitung führt zurück zur Eingabe.';
   return '';
 }
 
@@ -89,11 +89,11 @@ function renderEngine() {
   const show = (state === 'editing' || state === 'review') && engine.state !== 'ready' && (engine.state === 'loading' || engine.state === 'error');
   loader.hidden = !show || (engine.state === 'loading' && engine.progress >= 1);
   if (engine.state === 'error') {
-    loaderText.textContent = 'Model could not be loaded.';
+    loaderText.textContent = 'Das Modell konnte nicht geladen werden.';
     barFill.style.width = '0%';
   } else {
     const pct = Math.round(engine.progress * 100);
-    loaderText.textContent = pct > 0 ? `Downloading model… ${pct}%` : 'Loading model…';
+    loaderText.textContent = pct > 0 ? `Modell wird heruntergeladen… ${pct} %` : 'Modell wird geladen…';
     barFill.style.width = `${pct}%`;
   }
 }
@@ -138,11 +138,12 @@ function collapse() {
   toParent({ gs: 1, type: 'collapse' });
 }
 
+const HINT_IDLE = 'auf ein Eingabefeld ziehen';
 let hintTimer = 0;
 function flashTile(text: string, ms = 4000) {
   tileHint.textContent = text;
   clearTimeout(hintTimer);
-  hintTimer = window.setTimeout(() => { tileHint.textContent = 'drag onto a text field'; }, ms);
+  hintTimer = window.setTimeout(() => { tileHint.textContent = HINT_IDLE; }, ms);
 }
 
 // ---------- IDLE / TARGETING: drag the tile ----------
@@ -172,7 +173,7 @@ window.addEventListener('message', (e) => {
   if (m?.gs !== 1) return;
   if (m.type === 'drop-result') {
     if (m.found) openPanel();
-    else { setState('idle'); flashTile('no text field here', 2500); }
+    else { setState('idle'); flashTile('kein Eingabefeld hier', 2500); }
   } else if (m.type === 'collapsed' && state !== 'idle' && state !== 'sending') {
     setState('idle');
   }
@@ -202,18 +203,18 @@ async function processDraft() {
   const text = input.value;
   if (!text.trim() || busy) return;
   busy = true;
-  setStatus(engine.state === 'ready' ? 'Cleaning…' : 'Waiting for the model…');
+  setStatus(engine.state === 'ready' ? 'Wird gefiltert…' : 'Warte auf das Modell…');
   try {
     const res = await bg<ProcessResponse>({ target: 'background', type: 'process', text });
     if (input.value !== text || state !== 'editing') return; // changed meanwhile -> ignore stale result
-    if (!res?.ok) { setStatus(`Could not clean the text: ${res?.error ?? 'no response'}`, true); return; }
+    if (!res?.ok) { setStatus(`Text konnte nicht gefiltert werden: ${res?.error ?? 'keine Antwort'}`, true); return; }
     ui.last = res.result;
     ui.draft = text;
     save(true);
     review.replaceChildren(renderDiff(res.result.original, res.result.spans));
     setState('review');
     const n = res.result.spans.length;
-    setStatus(`${n === 0 ? 'Nothing to replace' : `${n} replacement${n === 1 ? '' : 's'}`} · ${res.result.ms} ms`);
+    setStatus(`${n === 0 ? 'Nichts zu ersetzen' : `${n} ${n === 1 ? 'Ersetzung' : 'Ersetzungen'}`} · ${res.result.ms} ms`);
     review.focus();
   } finally {
     busy = false;
@@ -250,11 +251,11 @@ sendBtn.addEventListener('click', async () => {
     ui.draft = ''; ui.last = null;
     input.value = '';
   };
-  if (res?.ok) { pushHistory(); flashTile('sent ✓', 2500); }
-  else if (res && res.reason === 'not-sent') { pushHistory(); flashTile('text inserted — press Enter to send', 6000); }
-  else if (res && (res.reason === 'target-lost' || res.reason === 'no-target')) flashTile('target lost — drag again', 6000);
-  else if (res && res.reason === 'insert-failed') flashTile('could not insert — drag again', 6000);
-  else flashTile('send failed — drag again', 6000);
+  if (res?.ok) { pushHistory(); flashTile('gesendet ✓', 2500); }
+  else if (res && res.reason === 'not-sent') { pushHistory(); flashTile('Text eingefügt: zum Senden Enter drücken', 6000); }
+  else if (res && (res.reason === 'target-lost' || res.reason === 'no-target')) flashTile('Ziel verloren: erneut ziehen', 6000);
+  else if (res && res.reason === 'insert-failed') flashTile('Einfügen fehlgeschlagen: erneut ziehen', 6000);
+  else flashTile('Senden fehlgeschlagen: erneut ziehen', 6000);
   save(true);
   panel.style.removeProperty('--dx'); panel.style.removeProperty('--dy');
   setState('idle');
@@ -298,18 +299,18 @@ function fillTip(kind: 'info' | 'help') {
   if (kind === 'help') {
     const ol = el('ol');
     ol.append(...HELP.map((t) => el('li', t)));
-    tipBody.replaceChildren(el('h3', 'How to use'), ol);
+    tipBody.replaceChildren(el('h3', 'So funktioniert es'), ol);
     return;
   }
   const dl = el('dl');
   const row = (k: string, v: string) => dl.append(el('dt', k), el('dd', v));
   row('Version', APP_VERSION);
-  row('License', ABOUT.license);
-  row('Model', ABOUT.model);
+  row('Lizenz', ABOUT.license);
+  row('Modell', ABOUT.model);
   row('Engine', ABOUT.engine);
   const ul = el('ul');
   ul.append(...ABOUT.standards.map((t) => el('li', t)));
-  tipBody.replaceChildren(el('h3', `${APP_NAME} · ${ABOUT.vendor}`), dl, el('div', 'Designed in line with', 'note'), ul);
+  tipBody.replaceChildren(el('h3', `${APP_FULL_NAME} · ${ABOUT.vendor}`), dl, el('div', 'Ausgelegt nach', 'note'), ul);
 }
 function placeTip(btn: HTMLElement) {
   const b = btn.getBoundingClientRect();
@@ -351,9 +352,9 @@ document.addEventListener('pointerdown', (e) => { if (tipFor && !tip.contains(e.
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && tipFor) { e.stopImmediatePropagation(); closeTip(); } }, true);
 
 // ---------- names ----------
-document.title = APP_NAME;
-$('tileName').textContent = APP_NAME;
-document.querySelectorAll('.title, .engraving').forEach((n) => { n.textContent = APP_NAME; });
+document.title = APP_FULL_NAME;
+document.querySelectorAll('#tileName, .eng-name').forEach((n) => { n.textContent = APP_NAME; });
+document.querySelectorAll('#tileSub, .eng-sub').forEach((n) => { n.textContent = APP_SUBTITLE; });
 
 // ---------- boot ----------
 restore().finally(() => {

@@ -1,16 +1,16 @@
 {
-  "name": "glasscheibe",
+  "name": "panzerglass-filter",
   "version": "1.0.2",
   "private": true,
   "type": "module",
-  "description": "Chrome MV3 extension that anonymizes text locally before it reaches a web input field.",
+  "description": "Chrome-MV3-Erweiterung, die Text lokal anonymisiert, bevor er ein Eingabefeld im Web erreicht.",
   "scripts": {
     "build": "tsc --noEmit && vite build && vite build --config vite.content.config.ts && node scripts/postbuild.mjs",
     "build:dev": "vite build --mode development && vite build --config vite.content.config.ts --mode development && node scripts/postbuild.mjs",
     "typecheck": "tsc --noEmit",
     "test": "node --test \"test/unit/*.test.ts\""
   },
-  "license": "UNLICENSED",
+  "license": "PolyForm-Strict-1.0.0",
   "dependencies": {
     "@huggingface/transformers": "^4.3.2"
   },
