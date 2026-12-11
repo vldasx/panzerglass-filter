@@ -51,6 +51,8 @@ export type GlassToParent =
   | { gs: 1; type: 'collapse' }
   /** panel rectangle (iframe = viewport coords) so the parent can blur the page behind it */
   | { gs: 1; type: 'panel-rect'; x: number; y: number; w: number; h: number }
+  /** "i"/"?" bubble opened or closed on the idle tile: the parent makes room for it */
+  | { gs: 1; type: 'tip'; open: boolean }
   | { gs: 1; type: 'ready' };
 
 export type ParentToGlass =

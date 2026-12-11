@@ -111,3 +111,11 @@ No UI framework; the panel is ~300 lines of plain TypeScript.
 - Pages with very strict CSP `frame-src` might block the extension iframe in theory; Chrome normally exempts extension resources.
 - Playwright note: after `chrome.debugger` has been used, Playwright's CDP mouse no longer reaches the extension iframe, so the
   E2E smoke test starts a fresh browser per case. Real mouse input is not affected by this.
+
+## D10 — Glass design A ("float glass"), v1.0.2
+
+Chosen from four proposals (float, satin, thick armoured, reeded). Square edges everywhere, light blue-green tint,
+green glass edge, fine noise grain (inline SVG `feTurbulence`), page blur reduced to 6 px and dimming to 22 % so the
+glass is more transparent. Idle tile is a 132 px square at the right edge, vertically centred.
+Frosted white "i" (about) and "?" (help) on the right side of both panes; bubble texts live in `src/shared/about.ts`.
+For a bubble on the idle tile the iframe grows to the left (`tip` mode); a separate `tilepane` keeps the blur under the tile only.

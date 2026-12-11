@@ -3,6 +3,7 @@
 
 import type { GlassToParent, ParentToGlass, ToBackground, ToGlass, ProcessResponse, DeliverResponse } from '../shared/messages.ts';
 import type { EngineStatus, HistoryEntry, ProcessResult, TaggedSpan } from '../shared/types.ts';
+import { ABOUT, APP_NAME, APP_VERSION, HELP } from '../shared/about.ts';
 
 type State = 'idle' | 'targeting' | 'editing' | 'review' | 'sending';
 
@@ -98,6 +99,7 @@ function renderEngine() {
 }
 
 function setState(s: State) {
+  if (tipFor && s !== state) closeTip();
   state = s;
   document.body.className = s;
   sendBtn.hidden = s !== 'review';
@@ -145,7 +147,8 @@ function flashTile(text: string, ms = 4000) {
 
 // ---------- IDLE / TARGETING: drag the tile ----------
 tile.addEventListener('pointerdown', (e) => {
-  if (e.button !== 0) return;
+  if (e.button !== 0 || (e.target as HTMLElement).closest('.mark')) return;
+  closeTip();
   tile.setPointerCapture(e.pointerId);
   setState('targeting');
   toParent({ gs: 1, type: 'drag-start', x: e.clientX, y: e.clientY });
@@ -280,6 +283,77 @@ handle.addEventListener('pointermove', (e) => {
 handle.addEventListener('pointerup', () => { moving = null; });
 window.addEventListener('resize', () => { if (state === 'editing' || state === 'review') reportPanelRect(); });
 panel.addEventListener('animationend', () => { if (state === 'editing' || state === 'review') reportPanelRect(); });
+
+// ---------- "i" and "?" bubbles ----------
+const tip = $('tip'), tipBody = $('tipBody');
+let tipFor: HTMLElement | null = null;
+
+function el<K extends keyof HTMLElementTagNameMap>(tag: K, text?: string, cls?: string) {
+  const n = document.createElement(tag);
+  if (text != null) n.textContent = text;
+  if (cls) n.className = cls;
+  return n;
+}
+function fillTip(kind: 'info' | 'help') {
+  if (kind === 'help') {
+    const ol = el('ol');
+    ol.append(...HELP.map((t) => el('li', t)));
+    tipBody.replaceChildren(el('h3', 'How to use'), ol);
+    return;
+  }
+  const dl = el('dl');
+  const row = (k: string, v: string) => dl.append(el('dt', k), el('dd', v));
+  row('Version', APP_VERSION);
+  row('License', ABOUT.license);
+  row('Model', ABOUT.model);
+  row('Engine', ABOUT.engine);
+  const ul = el('ul');
+  ul.append(...ABOUT.standards.map((t) => el('li', t)));
+  tipBody.replaceChildren(el('h3', `${APP_NAME} · ${ABOUT.vendor}`), dl, el('div', 'Designed in line with', 'note'), ul);
+}
+function placeTip(btn: HTMLElement) {
+  const b = btn.getBoundingClientRect();
+  const t = tip.getBoundingClientRect();
+  // on the small tile the bubble sits left of the whole tile; in the panel, left of the button
+  const anchorLeft = state === 'idle' ? tile.getBoundingClientRect().left : b.left;
+  const left = Math.max(8, anchorLeft - t.width - 10);
+  const top = Math.min(Math.max(8, b.top + b.height / 2 - 22), window.innerHeight - t.height - 8);
+  tip.style.left = `${left}px`;
+  tip.style.top = `${top}px`;
+  tip.style.setProperty('--arrow-y', `${Math.round(b.top + b.height / 2 - top - 7)}px`);
+  tip.style.visibility = 'visible';
+}
+function closeTip() {
+  if (!tipFor) return;
+  tipFor.setAttribute('aria-expanded', 'false');
+  tipFor = null;
+  tip.hidden = true;
+  if (state === 'idle') toParent({ gs: 1, type: 'tip', open: false });
+}
+document.querySelectorAll<HTMLElement>('.mark[data-tip]').forEach((btn) => {
+  btn.setAttribute('aria-expanded', 'false');
+  btn.addEventListener('pointerdown', (e) => e.stopPropagation());
+  btn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (tipFor === btn) { closeTip(); return; }
+    closeTip();
+    tipFor = btn;
+    btn.setAttribute('aria-expanded', 'true');
+    fillTip(btn.dataset.tip as 'info' | 'help');
+    tip.hidden = false;
+    tip.style.visibility = 'hidden'; // shown once placed
+    if (state === 'idle') toParent({ gs: 1, type: 'tip', open: true }); // parent enlarges the iframe; we place after resize
+    else placeTip(btn);
+  });
+});
+window.addEventListener('resize', () => { if (tipFor && !tip.hidden) placeTip(tipFor); });
+document.addEventListener('pointerdown', (e) => { if (tipFor && !tip.contains(e.target as Node)) closeTip(); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && tipFor) { e.stopImmediatePropagation(); closeTip(); } }, true);
+
+// ---------- names ----------
+document.title = APP_NAME;
+$('tileName').textContent = APP_NAME;
+document.querySelectorAll('.title, .engraving').forEach((n) => { n.textContent = APP_NAME; });
 
 // ---------- boot ----------
 restore().finally(() => {

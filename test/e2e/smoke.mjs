@@ -59,7 +59,8 @@ async function dragTo(selector, frameSelector) {
   });
   if (!tileBox) throw new Error('no host');
   const vp = page.viewportSize();
-  const start = { x: vp.width - 16 - 90, y: vp.height - 16 - 32 };
+  // design A: 132px square tile, 24px from the right edge, vertically centred (grab it left of the i/? rail)
+  const start = { x: vp.width - 24 - 100, y: vp.height / 2 + 30 };
   let target;
   if (frameSelector) {
     await page.locator(frameSelector).scrollIntoViewIfNeeded();

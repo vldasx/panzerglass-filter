@@ -86,7 +86,7 @@ function main() {
   // ---------- top frame: the glass iframe ----------
   function mountGlass() {
     const EXT_ORIGIN = new URL(chrome.runtime.getURL('')).origin;
-    const IDLE_W = 180, IDLE_H = 64, MARGIN = 16;
+    const TILE = 132, MARGIN = 24, TIP_W = TILE + 320, TIP_H = 380; // design A: square tile at the right edge
 
     const host = document.createElement('glasscheibe-root');
     host.style.cssText = 'all:initial !important;position:fixed !important;inset:0 !important;width:0 !important;height:0 !important;z-index:2147483647 !important;';
@@ -99,15 +99,20 @@ function main() {
     style.textContent = `
       iframe { position: fixed; border: 0; margin: 0; padding: 0; background: transparent; color-scheme: normal;
                z-index: 2147483647; display: block; box-sizing: border-box; }
-      iframe.idle { width: ${IDLE_W}px; height: ${IDLE_H}px; right: ${MARGIN}px; bottom: ${MARGIN}px; left: auto; top: auto;
-                    transition: right .25s ease, bottom .25s ease; border-radius: 16px; }
-      iframe.drag { width: ${IDLE_W}px; height: ${IDLE_H}px; right: auto; bottom: auto; border-radius: 16px; }
+      iframe.idle { width: ${TILE}px; height: ${TILE}px; right: ${MARGIN}px; top: calc(50% - ${TILE / 2}px); left: auto; bottom: auto;
+                    }
+      iframe.drag { width: ${TILE}px; height: ${TILE}px; right: auto; bottom: auto; }
+      /* idle + an open "i"/"?" bubble: the iframe grows to the left, the tile stays where it was */
+      iframe.tip  { width: ${TIP_W}px; height: ${TIP_H}px; right: ${MARGIN}px; top: calc(50% - ${TIP_H / 2}px); left: auto; bottom: auto; }
       iframe.open { inset: 0; width: 100vw; height: 100vh; }
-      iframe.idle, iframe.drag { backdrop-filter: blur(10px) saturate(1.2); -webkit-backdrop-filter: blur(10px) saturate(1.2); }
+      iframe.idle, iframe.drag { backdrop-filter: blur(6px) saturate(1.25); -webkit-backdrop-filter: blur(6px) saturate(1.25); }
+      .tilepane { position: fixed; display: none; width: ${TILE}px; height: ${TILE}px; right: ${MARGIN}px; top: calc(50% - ${TILE / 2}px);
+                  backdrop-filter: blur(6px) saturate(1.25); -webkit-backdrop-filter: blur(6px) saturate(1.25); }
+      .tip-mode .tilepane { display: block; }
       /* site dimming + the blur behind the open panel live here, because backdrop-filter
          inside the iframe cannot see the page behind it */
-      .dim  { position: fixed; inset: 0; background: rgba(8, 10, 14, .38); display: none; }
-      .pane { position: fixed; display: none; border-radius: 22px; backdrop-filter: blur(18px) saturate(1.25); -webkit-backdrop-filter: blur(18px) saturate(1.25); }
+      .dim  { position: fixed; inset: 0; background: rgba(8, 20, 24, .22); display: none; }
+      .pane { position: fixed; display: none; backdrop-filter: blur(6px) saturate(1.25); -webkit-backdrop-filter: blur(6px) saturate(1.25); }
       .open-mode .dim, .open-mode .pane { display: block; }
       /* while dragging, a transparent shield catches the pointer once it leaves the tile
          (also over nested iframes, which would otherwise swallow the events) */
@@ -118,16 +123,17 @@ function main() {
     const dim = document.createElement('div'); dim.className = 'dim';
     const pane = document.createElement('div'); pane.className = 'pane';
     const shield = document.createElement('div'); shield.className = 'shield';
-    wrap.append(dim, pane, shield, frame);
+    const tilepane = document.createElement('div'); tilepane.className = 'tilepane';
+    wrap.append(dim, pane, tilepane, shield, frame);
     shadow.append(style, wrap);
     const attach = () => { if (!host.isConnected) document.documentElement.appendChild(host); };
     attach();
     // some SPAs wipe <html> children; re-attach
     new MutationObserver(attach).observe(document.documentElement, { childList: true });
 
-    let mode: 'idle' | 'drag' | 'open' = 'idle';
+    let mode: 'idle' | 'drag' | 'open' | 'tip' = 'idle';
     let grabX = 0, grabY = 0, left = 0, top = 0;
-    const setMode = (m: typeof mode) => { mode = m; frame.className = m; wrap.classList.toggle('open-mode', m === 'open'); wrap.classList.toggle('drag-mode', m === 'drag'); if (__DEV__) host.dataset.mode = m; };
+    const setMode = (m: typeof mode) => { mode = m; frame.className = m; wrap.classList.toggle('open-mode', m === 'open'); wrap.classList.toggle('drag-mode', m === 'drag'); wrap.classList.toggle('tip-mode', m === 'tip'); if (__DEV__) host.dataset.mode = m; };
     setMode('idle');
 
     const post = (m: ParentToGlass) => frame.contentWindow?.postMessage(m, EXT_ORIGIN);
@@ -187,6 +193,9 @@ function main() {
           break;
         case 'panel-rect':
           Object.assign(pane.style, { left: `${m.x}px`, top: `${m.y}px`, width: `${m.w}px`, height: `${m.h}px` });
+          break;
+        case 'tip':
+          if (mode === 'idle' || mode === 'tip') setMode(m.open ? 'tip' : 'idle');
           break;
         case 'collapse':
           clearProbe();

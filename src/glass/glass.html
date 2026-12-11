@@ -8,17 +8,34 @@
 <body class="idle">
   <!-- IDLE / TARGETING: the small pane -->
   <div id="tile" class="glass tile" role="button" aria-label="Glasscheibe — drag onto a text field">
-    <span class="tile-name">Glasscheibe</span>
-    <span class="tile-hint" id="tileHint">drag onto a text field</span>
+    <svg class="noise" aria-hidden="true"><filter id="nT"><feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="2" stitchTiles="stitch"></feTurbulence><feColorMatrix type="saturate" values="0"></feColorMatrix></filter><rect width="100%" height="100%" filter="url(#nT)"></rect></svg>
+    <div class="rail">
+      <button class="mark" data-tip="info" aria-label="About">i</button>
+      <button class="mark" data-tip="help" aria-label="Help">?</button>
+    </div>
+    <div class="tile-text">
+      <span class="tile-name" id="tileName">Glasscheibe</span>
+      <span class="tile-hint" id="tileHint">drag onto a text field</span>
+    </div>
+  </div>
+
+  <!-- floating bubble for "i" and "?" -->
+  <div id="tip" class="tip" role="dialog" hidden>
+    <div id="tipBody"></div>
+    <span class="tip-arrow" aria-hidden="true"></span>
   </div>
 
   <!-- EDITING / REVIEW / SENDING: the expanded pane -->
   <section id="panel" class="glass panel" aria-label="Glasscheibe">
+    <svg class="noise" aria-hidden="true"><filter id="nP"><feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="2" stitchTiles="stitch"></feTurbulence><feColorMatrix type="saturate" values="0"></feColorMatrix></filter><rect width="100%" height="100%" filter="url(#nP)"></rect></svg>
     <div class="engraving" aria-hidden="true">Glasscheibe</div>
+    <div class="rail panel-rail">
+      <button id="close" class="mark small" title="Close (Esc)" aria-label="Close">×</button>
+      <button class="mark" data-tip="info" aria-label="About">i</button>
+      <button class="mark" data-tip="help" aria-label="Help">?</button>
+    </div>
     <header id="handle" class="handle">
       <span class="title">Glasscheibe</span>
-      <span class="spacer"></span>
-      <button id="close" class="icon" title="Close (Esc)" aria-label="Close">×</button>
     </header>
     <div id="scroll" class="scroll">
       <ol id="history" class="history"></ol>
