@@ -4,7 +4,8 @@
 
 import type { ToBackground, ToOffscreen, ToContent, ProcessResponse, AnalyzeResponse, ErrorResponse, DeliverResponse } from '../shared/messages.ts';
 import type { EngineStatus, ProcessResult, TagMap } from '../shared/types.ts';
-import { applyTags } from '../shared/tagger.ts';
+import { applyTags, normalizeValue } from '../shared/tagger.ts';
+import { EXCEPTIONS_KEY } from '../shared/config.ts';
 import { SEND_CHAIN, CHILD_CLAIM_TIMEOUT_MS } from '../shared/config.ts';
 
 // chrome.storage.session: in memory only, never written to disk, cleared when the browser closes.
@@ -76,14 +77,17 @@ function serial<T>(fn: () => Promise<T>): Promise<T> {
   return p;
 }
 
-async function process(tabId: number, text: string): Promise<ProcessResponse> {
+async function process(tabId: number, text: string, allowOnce: string[] = []): Promise<ProcessResponse> {
   const t0 = Date.now();
   const res = await toOffscreen<AnalyzeResponse | ErrorResponse>({ target: 'offscreen', type: 'analyze', text });
   if (!res?.ok) return { ok: false, error: res?.error ?? 'engine unavailable' };
   return serial(async () => {
     const { tagMap } = (await S.get('tagMap')) as { tagMap?: TagMap };
     const map: TagMap = tagMap ?? { byKey: {}, counters: {} };
-    const { cleaned, spans } = applyTags(text, res.spans, map);
+    // exceptions ("immer erlauben") live in chrome.storage.local, chosen by the user; plus "Nur dieses Mal" values
+    const stored = ((await chrome.storage.local.get(EXCEPTIONS_KEY))[EXCEPTIONS_KEY] as string[] | undefined) ?? [];
+    const allowed = new Set([...stored, ...allowOnce].map(normalizeValue));
+    const { cleaned, spans } = applyTags(text, res.spans, map, allowed);
     const result: ProcessResult = { id: crypto.randomUUID(), original: text, cleaned, spans, ms: Date.now() - t0 };
     await S.set({ tagMap: map, [pendingKey(tabId)]: { id: result.id, cleaned } satisfies Pending });
     return { ok: true, result } as const;
@@ -177,7 +181,7 @@ chrome.runtime.onMessage.addListener((msg: ToBackground, sender, sendResponse) =
       return reply(toOffscreen<EngineStatus>({ target: 'offscreen', type: 'status' }));
     case 'process':
       if (tabId == null || !isGlass(sender)) return false;
-      return reply(process(tabId, msg.text));
+      return reply(process(tabId, msg.text, Array.isArray(msg.allowOnce) ? msg.allowOnce.slice(0, 200) : []));
     case 'send':
       if (tabId == null || !isGlass(sender)) return false;
       return reply(deliver(tabId, msg.resultId));

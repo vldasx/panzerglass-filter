@@ -104,7 +104,7 @@ async function sendCase(name, selector, logSrc, frameSelector) {
   await seed(original, cleaned, spans);
   await dragTo(selector, frameSelector);
   const g = glass();
-  const state = await g.evaluate(() => document.body.className);
+  const state = await g.evaluate(() => document.body.classList[0]);
   const del = await g.evaluate(() => [...document.querySelectorAll('#review del')].map((d) => d.textContent));
   const tags = await g.evaluate(() => [...document.querySelectorAll('#review .tag')].map((d) => d.textContent));
   check(`${name}: drop opens review`, state === 'review' || state === 'staged', `state=${state}`);
@@ -118,7 +118,7 @@ async function sendCase(name, selector, logSrc, frameSelector) {
   const line = log.split('\n').reverse().find((l) => l.startsWith(`[${logSrc}]`)) ?? '';
   check(`${name}: exactly the cleaned text sent`, line === `[${logSrc}] ${cleaned}`, line || '(no log line)');
   const hint = await g.evaluate(() => document.getElementById('tileHint').textContent);
-  const bodyState = await g.evaluate(() => document.body.className);
+  const bodyState = await g.evaluate(() => document.body.classList[0]);
   check(`${name}: back to idle`, bodyState === 'idle', `hint="${hint}"`);
 }
 
@@ -128,16 +128,24 @@ await sendCase('form input', '#forminput', 'form');
 await sendCase('send button', '#btnarea', 'button');
 await sendCase('nested iframe', null, 'iframe', 'iframe[title=nested]');
 
-// edit in review hides Send
+// typing in the processed text: field emptied, chips kept, original rebuilt
 await freshPage();
 await seed(original, cleaned, spans);
 await dragTo('#chat');
-await glass().locator('#review').press('x');
-const afterEdit = await glass().evaluate(() => ({ state: document.body.className, send: document.getElementById('send').hidden, val: document.getElementById('input').value }));
-check('edit in review → editing, Send hidden', afterEdit.state === 'editing' && afterEdit.send && afterEdit.val.endsWith('x'), JSON.stringify(afterEdit));
-await glass().locator('#input').press('Escape');
 await page.waitForTimeout(300);
-check('Esc collapses to idle', (await glass().evaluate(() => document.body.className)) === 'idle');
+await glass().evaluate(() => { document.getElementById('loader').hidden = true; });
+await glass().locator('#review').click();
+await glass().locator('#review').press('End');
+await glass().locator('#review').pressSequentially(' ok');
+await page.waitForTimeout(400);
+const afterEdit = await glass().evaluate(() => ({ state: document.body.classList[0], send: document.getElementById('send').hidden, chips: document.querySelectorAll('#review .chip').length }));
+const fieldAfterEdit = await page.evaluate(() => document.getElementById('chat').value);
+check('typing in processed text → field emptied, chips stay', afterEdit.state === 'review' && afterEdit.send && afterEdit.chips === 2 && fieldAfterEdit === '', JSON.stringify({ ...afterEdit, fieldAfterEdit }));
+const rebuilt = await glass().evaluate(() => new Promise((r) => chrome.storage.session.get(null).then((o) => r(Object.entries(o).find(([k]) => k.startsWith('ui:'))[1].draft))));
+check('original text rebuilt from the processed view', rebuilt === original + ' ok', JSON.stringify(rebuilt));
+await glass().locator('#review').press('Escape');
+await page.waitForTimeout(300);
+check('Esc collapses to idle', (await glass().evaluate(() => document.body.classList[0])) === 'idle');
 
 // target re-rendered while the text waits in it: the site removed the field, the pane closes
 await freshPage();
@@ -145,7 +153,7 @@ await seed(original, cleaned, spans);
 await dragTo('#rrarea');
 await page.evaluate(() => document.getElementById('rerender').click());
 await page.waitForTimeout(800);
-const rrState = await glass().evaluate(() => document.body.className);
+const rrState = await glass().evaluate(() => document.body.classList[0]);
 check('re-rendered field → pane closes', rrState === 'idle', rrState);
 check('history kept in session', (await glass().evaluate(() => document.querySelectorAll('#history li').length)) >= 0);
 
@@ -163,7 +171,7 @@ async function stagedSetup(selector) {
     const host = document.querySelector('panzerglass-root');
     return { mode: host.dataset.mode, value: document.querySelector(sel).value };
   }, selector);
-  const state = await glass().evaluate(() => document.body.className);
+  const state = await glass().evaluate(() => document.body.classList[0]);
   return { ...info, state };
 }
 {
@@ -174,7 +182,7 @@ async function stagedSetup(selector) {
   await page.waitForTimeout(800);
   const log = await page.locator('#log').innerText();
   const g = glass();
-  const after = await g.evaluate(() => ({ state: document.body.className, hint: document.getElementById('tileHint').textContent, hist: document.querySelectorAll('#history li').length }));
+  const after = await g.evaluate(() => ({ state: document.body.classList[0], hint: document.getElementById('tileHint').textContent, hist: document.querySelectorAll('#history li').length }));
   check('staged: site Send button sends exactly the cleaned text', log.trim().split('\n').pop() === `[button] ${cleaned}`, log.trim().split('\n').pop());
   check('staged: pane back to idle after the site sent', after.state === 'idle' && after.hint.includes('gesendet'), JSON.stringify(after));
 }
@@ -183,22 +191,36 @@ async function stagedSetup(selector) {
   await glass().locator('#review').click();
   await page.waitForTimeout(500);
   const v = await page.evaluate(() => ({ value: document.getElementById('chat').value, mode: document.querySelector('panzerglass-root').dataset.mode }));
-  const state = await glass().evaluate(() => document.body.className);
-  check('staged: click on text → field emptied, back to editing', v.value === '' && v.mode === 'open' && state === 'editing', JSON.stringify({ ...v, state }));
+  const state = await glass().evaluate(() => document.body.classList[0]);
+  check('staged: click on text → field emptied, edit in processed text', v.value === '' && v.mode === 'staged' && state === 'review', JSON.stringify({ ...v, state }));
+  const chips = await glass().evaluate(() => [...document.querySelectorAll('#review .chip')].map((c) => c.dataset.orig).join('|'));
+  check('staged: processed text stays visible while editing', chips === 'Anna Müller|Berlin', chips);
 }
 {
   await stagedSetup('#forminput');
   await glass().locator('#review').press('Escape');
   await page.waitForTimeout(500);
   const v = await page.evaluate(() => document.getElementById('forminput').value);
-  const state = await glass().evaluate(() => document.body.className);
+  const state = await glass().evaluate(() => document.body.classList[0]);
   check('staged: Esc → field emptied, idle', v === '' && state === 'idle', JSON.stringify({ v, state }));
+}
+
+{
+  await stagedSetup('#chat');
+  await glass().locator('#review .x').first().click();
+  await page.waitForTimeout(300);
+  const pop = await glass().evaluate(() => ({ hidden: document.getElementById('allowPop').hidden, text: document.getElementById('allowText').textContent }));
+  check('red ✕ opens "allow for the LLM?" window', !pop.hidden && pop.text.includes('Anna Müller'), JSON.stringify(pop));
+  await glass().locator('#allowCancel').click();
+  const after = await glass().evaluate(() => ({ hidden: document.getElementById('allowPop').hidden, state: document.body.classList[0] }));
+  const v = await page.evaluate(() => document.getElementById('chat').value);
+  check('Abbrechen closes the window, text stays in the field', after.hidden && after.state.startsWith('staged') && v === cleaned, JSON.stringify({ ...after, v }));
 }
 
 // drop outside a field
 await freshPage();
 await dragTo('h1');
-check('drop outside field → idle', (await glass().evaluate(() => document.body.className)) === 'idle');
+check('drop outside field → idle', (await glass().evaluate(() => document.body.classList[0])) === 'idle');
 
 // engine reachable (model download may be blocked in this environment)
 const status = await glass().evaluate(() => chrome.runtime.sendMessage({ target: 'background', type: 'engine-status' }));

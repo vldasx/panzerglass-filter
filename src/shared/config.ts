@@ -26,6 +26,9 @@ export const SEND_CHAIN: SendStep[] = ['synthetic-enter', 'cdp-enter', 'click-bu
  * false = previous behaviour (v1.0.2: review in the pane, then Senden).
  */
 export const STAGE_IN_FIELD = true;
+/** chrome.storage.local key of the user's exceptions ("immer erlauben"): normalized values never replaced. Deletable in the "i" bubble. */
+export const EXCEPTIONS_KEY = 'exceptions';
+
 /** Polling interval while the staged text waits in the site's field. */
 export const STAGE_POLL_MS = 250;
 

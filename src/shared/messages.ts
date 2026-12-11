@@ -8,7 +8,8 @@ import type { SendStep } from './config.ts';
 export type ToBackground =
   | { target: 'background'; type: 'engine-warmup' }
   | { target: 'background'; type: 'engine-status' }
-  | { target: 'background'; type: 'process'; text: string }
+  /** allowOnce: values the user allowed for this message only ("Nur dieses Mal") */
+  | { target: 'background'; type: 'process'; text: string; allowOnce?: string[] }
   | { target: 'background'; type: 'send'; resultId: string }
   // Große Änderung 1: put the cleaned text of a result into the target field without sending / take it out again
   | { target: 'background'; type: 'stage'; resultId: string }

@@ -20,6 +20,18 @@
     </div>
   </div>
 
+  <!-- red ✕ next to a replaced word: allow it for the LLM -->
+  <div id="allowPop" class="allow" role="dialog" aria-labelledby="allowTitle" hidden>
+    <span class="allow-arrow" aria-hidden="true"></span>
+    <div id="allowTitle" class="allow-title">Dem LLM zeigen und zu den Ausnahmen hinzufügen?</div>
+    <div id="allowText" class="allow-text"></div>
+    <div class="allow-btns">
+      <button id="allowAlways" class="btn-primary" type="button">Ja, immer erlauben</button>
+      <button id="allowOnce" class="btn-secondary" type="button">Nur dieses Mal</button>
+      <button id="allowCancel" class="btn-plain" type="button">Abbrechen</button>
+    </div>
+  </div>
+
   <!-- floating bubble for "i" and "?" -->
   <div id="tip" class="tip" role="dialog" hidden>
     <div id="tipBody"></div>

@@ -3,13 +3,15 @@
 
 import type { GlassToParent, ParentToGlass, ToBackground, ToGlass, ProcessResponse, DeliverResponse } from '../shared/messages.ts';
 import type { EngineStatus, HistoryEntry, ProcessResult, TaggedSpan } from '../shared/types.ts';
-import { STAGE_IN_FIELD } from '../shared/config.ts';
+import { STAGE_IN_FIELD, EXCEPTIONS_KEY } from '../shared/config.ts';
+import { normalizeValue } from '../shared/tagger.ts';
 import { ABOUT, APP_FULL_NAME, APP_NAME, APP_SUBTITLE, APP_VERSION, HELP } from '../shared/about.ts';
 
 // 'staged' = Große Änderung 1: cleaned text already waits in the site's field, pane lifted above it
 type State = 'idle' | 'targeting' | 'editing' | 'review' | 'staged' | 'sending';
 
-interface UiState { draft: string; last: ProcessResult | null; history: HistoryEntry[] }
+/** allowOnce: values the user allowed for the current message only ("Nur dieses Mal"); cleared after sending */
+interface UiState { draft: string; last: ProcessResult | null; history: HistoryEntry[]; allowOnce?: string[] }
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const tile = $('tile'), tileHint = $('tileHint');
@@ -27,6 +29,8 @@ let tabId: number | null = null;
 let ui: UiState = { draft: '', last: null, history: [] };
 let engine: EngineStatus = { state: 'idle', progress: 0 };
 let busy = false;
+/** Große Änderung 1: the pane sits above the site's field (parent in 'staged' layout) until it closes */
+let lifted = false;
 
 // ---------- session persistence (chrome.storage.session: memory only, survives reload) ----------
 const uiKey = () => `ui:${tabId}`;
@@ -45,19 +49,49 @@ async function restore() {
 }
 
 // ---------- rendering ----------
-function renderDiff(original: string, spans: TaggedSpan[]): DocumentFragment {
+// Each replacement is one non-editable "chip" that remembers its original value, so the processed view can be edited
+// directly (the user sees what was replaced) and the original text can be rebuilt for the next filtering run.
+function renderDiff(original: string, spans: TaggedSpan[], interactive = false): DocumentFragment {
   const f = document.createDocumentFragment();
   let pos = 0;
   for (const s of spans) {
     if (s.start > pos) f.append(original.slice(pos, s.start));
-    const del = document.createElement('del');
-    del.className = 'orig';
-    del.textContent = original.slice(s.start, s.end);
-    const tag = document.createElement('span');
-    tag.className = 'tag';
-    tag.textContent = s.tag;
-    tag.title = `${s.label} · ${Math.round(s.score * 100)}%`;
-    f.append(del, tag);
+    const value = original.slice(s.start, s.end);
+    const chip = document.createElement('span');
+    chip.className = s.allowed ? 'chip ok' : 'chip';
+    chip.contentEditable = 'false';
+    chip.dataset.orig = value;
+    if (s.allowed) {
+      const a = document.createElement('span');
+      a.className = 'allowed';
+      a.textContent = value;
+      const ok = document.createElement('span');
+      ok.className = 'okmark';
+      ok.textContent = '✓';
+      ok.title = 'Freigegeben für das LLM';
+      chip.append(a, ok);
+    } else {
+      const del = document.createElement('del');
+      del.className = 'orig';
+      del.textContent = value;
+      chip.append(del);
+      if (interactive) {
+        const x = document.createElement('button');
+        x.className = 'x';
+        x.type = 'button';
+        x.tabIndex = -1;
+        x.textContent = '×';
+        x.title = 'Für das LLM freigeben';
+        x.setAttribute('aria-label', `„${value}“ für das LLM freigeben`);
+        chip.append(x);
+      }
+      const tag = document.createElement('span');
+      tag.className = 'tag';
+      tag.textContent = s.tag;
+      tag.title = `${s.label} · ${Math.round(s.score * 100)}%`;
+      chip.append(tag);
+    }
+    f.append(chip);
     pos = s.end;
   }
   if (pos < original.length) f.append(original.slice(pos));
@@ -104,15 +138,18 @@ function renderEngine() {
 function setState(s: State) {
   if (tipFor && s !== state) closeTip();
   state = s;
+  if (s === 'idle' || s === 'targeting') lifted = false;
   document.body.className = s;
+  document.body.classList.toggle('lifted', lifted);
   const shown = s === 'review' || s === 'staged';
   // with the text staged in the site's field the site sends it; no own Senden button (Große Änderung 1)
   sendBtn.hidden = STAGE_IN_FIELD || !shown;
   input.hidden = shown;
   review.hidden = !shown;
+  review.contentEditable = STAGE_IN_FIELD && shown ? 'true' : 'false';
   if (s === 'editing' || shown) setStatus(hintFor(s));
   renderEngine();
-  if (s === 'editing' || s === 'review') requestAnimationFrame(reportPanelRect);
+  if ((s === 'editing' || s === 'review') && !lifted) requestAnimationFrame(reportPanelRect);
 }
 
 function reportPanelRect() {
@@ -124,7 +161,7 @@ function openPanel() {
   renderHistory();
   input.value = ui.draft;
   if (ui.last && ui.last.original === ui.draft) {
-    review.replaceChildren(renderDiff(ui.last.original, ui.last.spans));
+    review.replaceChildren(renderDiff(ui.last.original, ui.last.spans, STAGE_IN_FIELD));
     setState('review');
     review.focus();
     if (STAGE_IN_FIELD) void stageInField(ui.last.id, `${ui.last.spans.length} ${ui.last.spans.length === 1 ? 'Ersetzung' : 'Ersetzungen'}`);
@@ -203,25 +240,26 @@ input.addEventListener('input', () => {
 input.addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
     e.preventDefault();
-    void processDraft();
+    void processText(input.value, () => input.value, 'editing');
   }
 });
 
-async function processDraft() {
-  const text = input.value;
+/** Filters `text`; `current` re-reads the source afterwards, so a result for text changed meanwhile is dropped. */
+async function processText(text: string, current: () => string, from: State) {
   if (!text.trim() || busy) return;
   busy = true;
   setStatus(engine.state === 'ready' ? 'Wird gefiltert…' : 'Warte auf das Modell…');
   try {
-    const res = await bg<ProcessResponse>({ target: 'background', type: 'process', text });
-    if (input.value !== text || state !== 'editing') return; // changed meanwhile -> ignore stale result
+    const res = await bg<ProcessResponse>({ target: 'background', type: 'process', text, allowOnce: ui.allowOnce ?? [] });
+    if (current() !== text || state !== from) return; // changed meanwhile -> ignore stale result
     if (!res?.ok) { setStatus(`Text konnte nicht gefiltert werden: ${res?.error ?? 'keine Antwort'}`, true); return; }
     ui.last = res.result;
     ui.draft = text;
+    input.value = text;
     save(true);
-    review.replaceChildren(renderDiff(res.result.original, res.result.spans));
+    review.replaceChildren(renderDiff(res.result.original, res.result.spans, STAGE_IN_FIELD));
     setState('review');
-    const n = res.result.spans.length;
+    const n = res.result.spans.filter((s) => !s.allowed).length;
     const summary = `${n === 0 ? 'Nichts zu ersetzen' : `${n} ${n === 1 ? 'Ersetzung' : 'Ersetzungen'}`} · ${res.result.ms} ms`;
     setStatus(summary);
     review.focus();
@@ -236,6 +274,7 @@ async function stageInField(resultId: string, summary: string) {
   const ok = await bg<boolean>({ target: 'background', type: 'stage', resultId }).catch(() => false);
   if (state !== 'review' || ui.last?.id !== resultId) { if (ok) void unstage(); return; }
   if (!ok) { setStatus(`${summary} · Einfügen ins Feld nicht möglich: Scheibe erneut auf das Feld ziehen`, true); return; }
+  lifted = true;
   setState('staged');
   setStatus(`${summary} · ${hintFor('staged')}`);
   toParent({ gs: 1, type: 'stage', on: true });
@@ -246,7 +285,7 @@ function unstage() {
 function stagedSent() {
   const result = ui.last;
   if (result) ui.history.push({ original: result.original, cleaned: result.cleaned, spans: result.spans, sentAt: Date.now() });
-  ui.draft = ''; ui.last = null;
+  ui.draft = ''; ui.last = null; ui.allowOnce = [];
   input.value = '';
   save(true);
   panel.style.removeProperty('--dx'); panel.style.removeProperty('--dy');
@@ -267,13 +306,60 @@ function backToEditing() {
   input.focus();
   input.setSelectionRange(input.value.length, input.value.length);
 }
-review.addEventListener('keydown', (e) => {
+// ---------- Große Änderung 1: edit directly in the processed text ----------
+/** Rebuilds the original text from the processed view: chips give back their original value. */
+function readReview(): string {
+  let out = '';
+  const walk = (n: Node) => {
+    if (n.nodeType === Node.TEXT_NODE) { out += n.nodeValue ?? ''; return; }
+    if (!(n instanceof HTMLElement)) return;
+    if (n.classList.contains('chip')) { out += n.dataset.orig ?? ''; return; }
+    if (n.tagName === 'BR') { out += '\n'; return; }
+    const block = n !== review && (n.tagName === 'DIV' || n.tagName === 'P');
+    if (block && out && !out.endsWith('\n')) out += '\n';
+    n.childNodes.forEach(walk);
+  };
+  walk(review);
+  return out.replace(/\n$/, '');
+}
+const hintEditProcessed = 'Bearbeiten im gefilterten Text · Enter = neu filtern · Umschalt+Enter = neue Zeile · Esc = schließen';
+/** First touch of the processed text: the staged copy leaves the site's field (the pane stays where it is). */
+function startEditProcessed() {
+  if (state !== 'staged') return;
+  void unstage();
+  setState('review');
+  setStatus(hintEditProcessed);
+}
+if (STAGE_IN_FIELD) {
+  review.addEventListener('pointerdown', (e) => {
+    if ((e.target as HTMLElement).closest('.x')) return;
+    startEditProcessed();
+  });
+  review.addEventListener('beforeinput', () => startEditProcessed());
+  review.addEventListener('input', () => {
+    ui.draft = readReview();
+    if (ui.last && ui.last.original !== ui.draft) ui.last = null;
+    save();
+  });
+  review.addEventListener('paste', (e) => {
+    e.preventDefault();
+    document.execCommand('insertText', false, e.clipboardData?.getData('text/plain') ?? '');
+  });
+  review.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' || e.isComposing) return;
+    e.preventDefault();
+    if (e.shiftKey) { startEditProcessed(); document.execCommand('insertLineBreak'); return; }
+    if (state === 'staged') return; // nothing changed, the text already waits in the field
+    const text = readReview();
+    void processText(text, readReview, 'review');
+  });
+} else review.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' || e.key === 'Tab' || e.metaKey || e.ctrlKey && e.key !== 'v' || e.altKey) return;
   if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); return; } // Enter in review: nothing to do
   const editing = e.key.length === 1 || e.key === 'Backspace' || e.key === 'Delete' || e.key === 'Enter' || (e.ctrlKey && e.key === 'v');
   if (editing) backToEditing(); // focus moves now, so the key lands in the textarea
 });
-review.addEventListener('click', backToEditing);
+if (!STAGE_IN_FIELD) review.addEventListener('click', backToEditing);
 
 // ---------- SENDING ----------
 sendBtn.addEventListener('click', async () => {
@@ -352,6 +438,28 @@ function fillTip(kind: 'info' | 'help') {
   const ul = el('ul');
   ul.append(...ABOUT.standards.map((t) => el('li', t)));
   tipBody.replaceChildren(el('h3', `${APP_FULL_NAME} · ${ABOUT.vendor}`), dl, el('div', 'Ausgelegt nach', 'note'), ul);
+  void renderExceptions();
+}
+/** "i" bubble: the user's exceptions, each deletable (they are the only user data kept on disk). */
+async function renderExceptions() {
+  const list = await readExceptions();
+  const box = el('div', undefined, 'exc');
+  box.append(el('div', `Ausnahmen (${list.length})`, 'note'));
+  if (!list.length) box.append(el('div', 'Keine. Roter Kreis neben einem ersetzten Wort = freigeben.', 'muted'));
+  for (const v of list) {
+    const row = el('div', undefined, 'exc-row');
+    const del = el('button', '×', 'exc-del');
+    del.setAttribute('aria-label', `Ausnahme „${v}“ löschen`);
+    del.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      await chrome.storage.local.set({ [EXCEPTIONS_KEY]: (await readExceptions()).filter((x) => x !== v) });
+      tipBody.querySelector('.exc')?.remove();
+      void renderExceptions();
+    });
+    row.append(el('span', v), del);
+    box.append(row);
+  }
+  tipBody.append(box);
 }
 function placeTip(btn: HTMLElement) {
   const b = btn.getBoundingClientRect();
@@ -392,6 +500,57 @@ document.querySelectorAll<HTMLElement>('.mark[data-tip]').forEach((btn) => {
 window.addEventListener('resize', () => { if (tipFor && !tip.hidden) placeTip(tipFor); });
 document.addEventListener('pointerdown', (e) => { if (tipFor && !tip.contains(e.target as Node)) closeTip(); });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && tipFor) { e.stopImmediatePropagation(); closeTip(); } }, true);
+
+// ---------- exceptions: red ✕ next to a replaced word ----------
+const allowPop = $('allowPop'), allowText = $('allowText');
+let allowValue = '';
+function closeAllow() { allowPop.hidden = true; allowValue = ''; }
+async function readExceptions(): Promise<string[]> {
+  return ((await chrome.storage.local.get(EXCEPTIONS_KEY))[EXCEPTIONS_KEY] as string[] | undefined) ?? [];
+}
+review.addEventListener('click', (e) => {
+  const x = (e.target as HTMLElement).closest<HTMLElement>('.x');
+  if (!x) return;
+  e.preventDefault();
+  e.stopPropagation();
+  allowValue = x.closest<HTMLElement>('.chip')?.dataset.orig ?? '';
+  if (!allowValue) return;
+  allowText.textContent = `„${allowValue}“ wird nicht mehr ersetzt und geht unverändert an die Website.`;
+  allowPop.hidden = false;
+  allowPop.style.visibility = 'hidden';
+  const b = x.getBoundingClientRect(), p = allowPop.getBoundingClientRect();
+  const left = Math.min(Math.max(8, b.left - 60), window.innerWidth - p.width - 8);
+  const below = b.bottom + 10;
+  const top = below + p.height < window.innerHeight - 8 ? below : Math.max(8, b.top - p.height - 10);
+  allowPop.style.left = `${left}px`;
+  allowPop.style.top = `${top}px`;
+  allowPop.classList.toggle('above', top < b.top);
+  allowPop.style.setProperty('--arrow-x', `${Math.round(b.left + b.width / 2 - left - 7)}px`);
+  allowPop.style.visibility = 'visible';
+  ($('allowAlways') as HTMLButtonElement).focus();
+});
+async function allow(always: boolean) {
+  const value = allowValue;
+  closeAllow();
+  if (!value) return;
+  if (always) {
+    const list = await readExceptions();
+    const key = normalizeValue(value);
+    if (!list.includes(key)) await chrome.storage.local.set({ [EXCEPTIONS_KEY]: [...list, key] });
+  } else {
+    ui.allowOnce = [...(ui.allowOnce ?? []), value];
+  }
+  // filter again with the exception; the new result replaces the text in the site's field
+  const wasStaged = state === 'staged';
+  if (wasStaged) { void unstage(); setState('review'); }
+  const text = readReview();
+  await processText(text, readReview, 'review');
+}
+$('allowAlways').addEventListener('click', () => void allow(true));
+$('allowOnce').addEventListener('click', () => void allow(false));
+$('allowCancel').addEventListener('click', closeAllow);
+document.addEventListener('pointerdown', (e) => { if (!allowPop.hidden && !allowPop.contains(e.target as Node) && !(e.target as HTMLElement).closest('.x')) closeAllow(); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !allowPop.hidden) { e.stopImmediatePropagation(); closeAllow(); } }, true);
 
 // ---------- names ----------
 document.title = APP_FULL_NAME;

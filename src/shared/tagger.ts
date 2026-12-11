@@ -12,7 +12,7 @@ export function normalizeValue(v: string): string {
  * even if the model labels it differently later. Counters are per short label.
  * Mutates `map` (caller persists it).
  */
-export function applyTags(text: string, spans: RawSpan[], map: TagMap): { cleaned: string; spans: TaggedSpan[] } {
+export function applyTags(text: string, spans: RawSpan[], map: TagMap, allowed: ReadonlySet<string> = new Set()): { cleaned: string; spans: TaggedSpan[] } {
   const sorted = [...spans].sort((a, b) => a.start - b.start || b.end - a.end);
   // drop overlaps (keep the earlier / longer one)
   const kept: RawSpan[] = [];
@@ -25,6 +25,7 @@ export function applyTags(text: string, spans: RawSpan[], map: TagMap): { cleane
   // assign tags in reading order so numbering follows the text
   const tagged: TaggedSpan[] = kept.map((s) => {
     const key = normalizeValue(text.slice(s.start, s.end));
+    if (allowed.has(key)) return { ...s, tag: '', allowed: true }; // exception: stays readable for the LLM
     let tag = map.byKey[key];
     if (!tag) {
       const short = shortLabel(s.label);
@@ -39,6 +40,7 @@ export function applyTags(text: string, spans: RawSpan[], map: TagMap): { cleane
   let cleaned = text;
   for (let i = tagged.length - 1; i >= 0; i--) {
     const s = tagged[i];
+    if (s.allowed) continue;
     cleaned = cleaned.slice(0, s.start) + s.tag + cleaned.slice(s.end);
   }
   return { cleaned, spans: tagged };

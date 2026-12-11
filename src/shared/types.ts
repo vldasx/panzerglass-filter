@@ -9,8 +9,10 @@ export interface RawSpan {
 
 /** A span after tag assignment. */
 export interface TaggedSpan extends RawSpan {
-  /** e.g. "[PERSON_1]" */
+  /** e.g. "[PERSON_1]"; empty when allowed */
   tag: string;
+  /** user allowed this value for the LLM (exception or "only this time"): shown, not replaced */
+  allowed?: boolean;
 }
 
 /** Engine output (spec §4): original, cleaned, spans. */

@@ -112,10 +112,41 @@ span.tag { color: var(--tag); background: var(--tag-bg); border-radius: 0; paddi
 .bar-fill { height: 100%; width: 0; background: #1f6f78; transition: width .2s; }
 
 /* Große Änderung 1: the iframe is exactly the lifted pane */
-body.staged .panel { left: 0; top: 0; width: 100%; height: 100%; transform: none; animation: none; }
-body.staged .engraving { font-size: clamp(40px, 8vw, 90px); }
-body.staged .handle { cursor: default; }
-body.staged .review { cursor: pointer; }
+body.lifted .panel { left: 0; top: 0; width: 100%; height: 100%; transform: none; animation: none; }
+body.lifted .engraving { font-size: clamp(40px, 8vw, 90px); }
+body.lifted .handle { cursor: default; }
+.review[contenteditable="true"] { line-height: 1.9; }
+
+/* replacement chips: struck original + red ✕ (allow for the LLM) + green tag */
+.chip { white-space: nowrap; }
+.x { all: unset; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; border-radius: 50%;
+  background: #d32f2f; color: #fff; font: 800 12px/1 system-ui, sans-serif; vertical-align: 2px; margin: 0 2px 0 3px;
+  box-shadow: 0 0 0 2px rgba(255,255,255,.9), 0 1px 4px rgba(150,0,0,.45); }
+.x:hover { background: #b71c1c; }
+.x:focus-visible { outline: 2px solid #1f6f78; outline-offset: 2px; }
+.chip.ok .allowed { background: rgba(255,255,255,.55); box-shadow: inset 0 -2px 0 #1f6f78; padding: 0 3px; }
+.okmark { display: inline-flex; width: 16px; height: 16px; border-radius: 50%; background: #1f6f78; color: #fff; font-size: 10px;
+  align-items: center; justify-content: center; vertical-align: 2px; margin: 0 2px 0 3px; }
+
+/* "allow for the LLM?" window */
+.allow { position: fixed; z-index: 11; width: min(420px, calc(100vw - 16px)); padding: 16px 18px; background: rgba(252,254,254,.97);
+  box-shadow: 0 14px 40px rgba(10,40,45,.30), inset 0 0 0 1px rgba(211,47,47,.55); font-size: 14px; line-height: 1.45; color: #12302f; }
+.allow-arrow { position: absolute; left: var(--arrow-x, 20px); top: -8px; width: 14px; height: 14px; background: rgba(252,254,254,.97);
+  transform: rotate(45deg); box-shadow: -1px -1px 0 0 rgba(211,47,47,.55); }
+.allow.above .allow-arrow { top: auto; bottom: -8px; box-shadow: 1px 1px 0 0 rgba(211,47,47,.55); }
+.allow-title { font-weight: 700; font-size: 15px; margin-bottom: 6px; }
+.allow-text { color: #3d5f5d; margin-bottom: 12px; }
+.allow-btns { display: flex; gap: 8px; flex-wrap: wrap; }
+.btn-primary, .btn-secondary, .btn-plain { border: 0; border-radius: 0; font: inherit; font-weight: 650; cursor: pointer; padding: 9px 14px; }
+.btn-primary { background: #1f6f78; color: #fff; }
+.btn-secondary { background: transparent; color: #1f6f78; box-shadow: inset 0 0 0 1.5px #1f6f78; }
+.btn-plain { background: transparent; color: #3d5f5d; font-weight: 500; padding: 9px 10px; }
+
+/* exceptions list in the "i" bubble */
+.exc { margin-top: 8px; border-top: 1px solid rgba(120,196,178,.5); padding-top: 6px; }
+.exc .muted { color: #3d5f5d; font-size: 12px; }
+.exc-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.exc-del { all: unset; cursor: pointer; color: #b3261e; font-weight: 700; padding: 0 6px; }
 .status.error { color: var(--del); }
 
 /* SENDING: short animation, the pane flies to the corner */
