@@ -59,8 +59,8 @@ async function dragTo(selector, frameSelector) {
   });
   if (!tileBox) throw new Error('no host');
   const vp = page.viewportSize();
-  // design A: 132px square tile, 24px from the right edge, vertically centred (grab it left of the i/? rail)
-  const start = { x: vp.width - 24 - 100, y: vp.height / 2 + 30 };
+  // 132px square tile, 24px from the bottom left corner (grab it left of the i/? rail)
+  const start = { x: 24 + 40, y: vp.height - 24 - 30 };
   let target;
   if (frameSelector) {
     await page.locator(frameSelector).scrollIntoViewIfNeeded();
@@ -107,11 +107,12 @@ async function sendCase(name, selector, logSrc, frameSelector) {
   const state = await g.evaluate(() => document.body.className);
   const del = await g.evaluate(() => [...document.querySelectorAll('#review del')].map((d) => d.textContent));
   const tags = await g.evaluate(() => [...document.querySelectorAll('#review .tag')].map((d) => d.textContent));
-  check(`${name}: drop opens review`, state === 'review', `state=${state}`);
+  check(`${name}: drop opens review`, state === 'review' || state === 'staged', `state=${state}`);
   check(`${name}: red/green diff`, del.join('|') === 'Anna Müller|Berlin' && tags.join('|') === '[PERSON_1]|[LOCATION_1]', `${del} → ${tags}`);
   // the model cannot download in CI-like sandboxes; the loader overlay would block the button
   await g.evaluate(() => { document.getElementById('loader').hidden = true; });
-  await g.locator('#send').click();
+  // the Senden button is hidden while the text waits in the field (Große Änderung 1); the send chain stays as fallback code
+  await g.evaluate(() => document.getElementById('send').click());
   await page.waitForTimeout(3500);
   const log = await page.locator('#log').innerText();
   const line = log.split('\n').reverse().find((l) => l.startsWith(`[${logSrc}]`)) ?? '';
@@ -138,16 +139,14 @@ await glass().locator('#input').press('Escape');
 await page.waitForTimeout(300);
 check('Esc collapses to idle', (await glass().evaluate(() => document.body.className)) === 'idle');
 
-// target lost
+// target re-rendered while the text waits in it: the site removed the field, the pane closes
 await freshPage();
 await seed(original, cleaned, spans);
 await dragTo('#rrarea');
 await page.evaluate(() => document.getElementById('rerender').click());
-await glass().evaluate(() => { document.getElementById('loader').hidden = true; });
-await glass().locator('#send').click();
-await page.waitForTimeout(1200);
-const lostHint = await glass().evaluate(() => document.getElementById('tileHint').textContent);
-check('re-rendered field → target lost', lostHint.includes('Ziel verloren'), lostHint);
+await page.waitForTimeout(800);
+const rrState = await glass().evaluate(() => document.body.className);
+check('re-rendered field → pane closes', rrState === 'idle', rrState);
 check('history kept in session', (await glass().evaluate(() => document.querySelectorAll('#history li').length)) >= 0);
 
 // Große Änderung 1: cleaned text waits in the site's field, pane lifted above it

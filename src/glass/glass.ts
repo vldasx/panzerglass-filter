@@ -106,7 +106,8 @@ function setState(s: State) {
   state = s;
   document.body.className = s;
   const shown = s === 'review' || s === 'staged';
-  sendBtn.hidden = !shown;
+  // with the text staged in the site's field the site sends it; no own Senden button (Große Änderung 1)
+  sendBtn.hidden = STAGE_IN_FIELD || !shown;
   input.hidden = shown;
   review.hidden = !shown;
   if (s === 'editing' || shown) setStatus(hintFor(s));
@@ -126,6 +127,7 @@ function openPanel() {
     review.replaceChildren(renderDiff(ui.last.original, ui.last.spans));
     setState('review');
     review.focus();
+    if (STAGE_IN_FIELD) void stageInField(ui.last.id, `${ui.last.spans.length} ${ui.last.spans.length === 1 ? 'Ersetzung' : 'Ersetzungen'}`);
   } else {
     setState('editing');
     input.focus();
@@ -233,7 +235,7 @@ async function processDraft() {
 async function stageInField(resultId: string, summary: string) {
   const ok = await bg<boolean>({ target: 'background', type: 'stage', resultId }).catch(() => false);
   if (state !== 'review' || ui.last?.id !== resultId) { if (ok) void unstage(); return; }
-  if (!ok) { setStatus(`${summary} · Einfügen ins Feld nicht möglich, bitte hier Senden`, true); return; }
+  if (!ok) { setStatus(`${summary} · Einfügen ins Feld nicht möglich: Scheibe erneut auf das Feld ziehen`, true); return; }
   setState('staged');
   setStatus(`${summary} · ${hintFor('staged')}`);
   toParent({ gs: 1, type: 'stage', on: true });
@@ -354,9 +356,10 @@ function fillTip(kind: 'info' | 'help') {
 function placeTip(btn: HTMLElement) {
   const b = btn.getBoundingClientRect();
   const t = tip.getBoundingClientRect();
-  // on the small tile the bubble sits left of the whole tile; in the panel, left of the button
-  const anchorLeft = state === 'idle' ? tile.getBoundingClientRect().left : b.left;
-  const left = Math.max(8, anchorLeft - t.width - 10);
+  // on the small tile (bottom left) the bubble opens to the right of the tile; in the panel, left of the button
+  const onTile = state === 'idle';
+  tip.classList.toggle('right', onTile);
+  const left = onTile ? tile.getBoundingClientRect().right + 10 : Math.max(8, b.left - t.width - 10);
   const top = Math.min(Math.max(8, b.top + b.height / 2 - 22), window.innerHeight - t.height - 8);
   tip.style.left = `${left}px`;
   tip.style.top = `${top}px`;
@@ -396,7 +399,7 @@ document.querySelectorAll('#tileName, .eng-name').forEach((n) => { n.textContent
 document.querySelectorAll('#tileSub, .eng-sub').forEach((n) => { n.textContent = APP_SUBTITLE; });
 
 // dev builds only: lets the E2E test stage a seeded result without running the model
-if (__DEV__) (window as unknown as { __pgStage?: () => Promise<void> }).__pgStage = () => (ui.last ? stageInField(ui.last.id, 'Test') : Promise.resolve());
+if (__DEV__) (window as unknown as { __pgStage?: () => Promise<void> }).__pgStage = () => (ui.last && state === 'review' ? stageInField(ui.last.id, 'Test') : Promise.resolve());
 
 // ---------- boot ----------
 restore().finally(() => {

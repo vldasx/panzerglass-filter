@@ -38,7 +38,8 @@ html, body { margin: 0; height: 100%; background: transparent; overflow: hidden;
 .panel-rail { width: 52px; padding-top: 10px; }
 .panel-rail .mark { width: 52px; height: 48px; font-size: 26px; }
 
-/* bubble */
+/* bubble; next to the tile it opens to the right, so the arrow sits on its left side */
+.tip.right .tip-arrow { right: auto; left: -7px; box-shadow: -2px 2px 0 0 rgba(120,196,178,.35); }
 .tip { position: fixed; z-index: 10; width: 280px; padding: 14px 16px; background: rgba(250,253,253,.94);
   box-shadow: 0 10px 30px rgba(10,40,45,.22), inset 0 0 0 1px rgba(120,196,178,.6); font-size: 13px; line-height: 1.45; color: #12302f; }
 .tip h3 { margin: 0 0 6px; font-size: 13.5px; font-weight: 650; }
@@ -51,8 +52,8 @@ html, body { margin: 0; height: 100%; background: transparent; overflow: hidden;
   transform: rotate(45deg); box-shadow: 2px -2px 0 0 rgba(120,196,178,.35); }
 
 /* ---------- tile (IDLE / TARGETING) ---------- */
-/* the tile sits at the right edge, vertically centred; same rule works for the idle iframe (tile-sized) and the bigger "tip" iframe */
-.tile { position: fixed; right: 0; top: 50%; width: var(--tile); height: var(--tile); transform: translateY(-50%);
+/* the tile sits bottom left; same rule works for the idle iframe (tile-sized) and the bigger "tip" iframe */
+.tile { position: fixed; left: 0; bottom: 0; width: var(--tile); height: var(--tile);
   cursor: grab; user-select: none; touch-action: none; }
 .tile-text { position: absolute; left: 12px; right: 10px; bottom: 11px; display: flex; flex-direction: column; gap: 0; z-index: 1; }
 .tile:active, body.targeting .tile { cursor: grabbing; }

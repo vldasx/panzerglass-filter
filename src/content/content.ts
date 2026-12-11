@@ -134,7 +134,7 @@ function main() {
   // ---------- top frame: the glass iframe ----------
   function mountGlass() {
     const EXT_ORIGIN = new URL(chrome.runtime.getURL('')).origin;
-    const TILE = 132, MARGIN = 24, TIP_W = TILE + 320, TIP_H = 380; // design A: square tile at the right edge
+    const TILE = 132, MARGIN = 24, TIP_W = TILE + 320, TIP_H = 380; // design A: square tile, bottom left
 
     const host = document.createElement('panzerglass-root');
     host.style.cssText = 'all:initial !important;position:fixed !important;inset:0 !important;width:0 !important;height:0 !important;z-index:2147483647 !important;';
@@ -147,17 +147,16 @@ function main() {
     style.textContent = `
       iframe { position: fixed; border: 0; margin: 0; padding: 0; background: transparent; color-scheme: normal;
                z-index: 2147483647; display: block; box-sizing: border-box; }
-      iframe.idle { width: ${TILE}px; height: ${TILE}px; right: ${MARGIN}px; top: calc(50% - ${TILE / 2}px); left: auto; bottom: auto;
-                    }
+      iframe.idle { width: ${TILE}px; height: ${TILE}px; left: ${MARGIN}px; bottom: ${MARGIN}px; right: auto; top: auto; }
       iframe.drag { width: ${TILE}px; height: ${TILE}px; right: auto; bottom: auto; }
       /* idle + an open "i"/"?" bubble: the iframe grows to the left, the tile stays where it was */
-      iframe.tip  { width: ${TIP_W}px; height: ${TIP_H}px; right: ${MARGIN}px; top: calc(50% - ${TIP_H / 2}px); left: auto; bottom: auto; }
+      iframe.tip  { width: ${TIP_W}px; height: ${TIP_H}px; left: ${MARGIN}px; bottom: ${MARGIN}px; right: auto; top: auto; }
       iframe.open { inset: 0; width: 100vw; height: 100vh; }
       /* Große Änderung 1: only the lifted pane, the site's field below stays usable */
       iframe.staged { right: auto; bottom: auto; }
       .staged-mode .pane { display: block; }
       iframe.idle, iframe.drag { backdrop-filter: blur(6px) saturate(1.25); -webkit-backdrop-filter: blur(6px) saturate(1.25); }
-      .tilepane { position: fixed; display: none; width: ${TILE}px; height: ${TILE}px; right: ${MARGIN}px; top: calc(50% - ${TILE / 2}px);
+      .tilepane { position: fixed; display: none; width: ${TILE}px; height: ${TILE}px; left: ${MARGIN}px; bottom: ${MARGIN}px;
                   backdrop-filter: blur(6px) saturate(1.25); -webkit-backdrop-filter: blur(6px) saturate(1.25); }
       .tip-mode .tilepane { display: block; }
       /* site dimming + the blur behind the open panel live here, because backdrop-filter
