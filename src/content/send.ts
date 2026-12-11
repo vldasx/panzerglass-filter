@@ -60,7 +60,7 @@ export function findSendButton(el: Editable): HTMLElement | null {
   return null;
 }
 
-async function insert(el: Editable, text: string): Promise<boolean> {
+export async function insert(el: Editable, text: string): Promise<boolean> {
   if (await insertDom(el, text)) return true;
   // fallback: trusted Input.insertText via chrome.debugger (the SW types its own copy of the cleaned text)
   selectAll(el);

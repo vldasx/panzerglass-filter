@@ -150,6 +150,52 @@ const lostHint = await glass().evaluate(() => document.getElementById('tileHint'
 check('re-rendered field → target lost', lostHint.includes('Ziel verloren'), lostHint);
 check('history kept in session', (await glass().evaluate(() => document.querySelectorAll('#history li').length)) >= 0);
 
+// Große Änderung 1: cleaned text waits in the site's field, pane lifted above it
+async function stagedSetup(selector) {
+  await freshPage();
+  await seed(original, cleaned, spans);
+  await dragTo(selector);
+  await glass().evaluate(() => { document.getElementById('loader').hidden = true; });
+  await glass().evaluate(() => window.__pgStage());
+  await page.waitForTimeout(400);
+  // the model cannot download here; its loader overlay would cover the pane
+  await glass().evaluate(() => { document.getElementById('loader').hidden = true; });
+  const info = await page.evaluate((sel) => {
+    const host = document.querySelector('panzerglass-root');
+    return { mode: host.dataset.mode, value: document.querySelector(sel).value };
+  }, selector);
+  const state = await glass().evaluate(() => document.body.className);
+  return { ...info, state };
+}
+{
+  const st = await stagedSetup('#btnarea');
+  check('staged: text already in the site field', st.value === cleaned, JSON.stringify(st));
+  check('staged: pane lifted, site usable', st.state === 'staged' && st.mode === 'staged', JSON.stringify(st));
+  await page.locator('#sendbtn').click();
+  await page.waitForTimeout(800);
+  const log = await page.locator('#log').innerText();
+  const g = glass();
+  const after = await g.evaluate(() => ({ state: document.body.className, hint: document.getElementById('tileHint').textContent, hist: document.querySelectorAll('#history li').length }));
+  check('staged: site Send button sends exactly the cleaned text', log.trim().split('\n').pop() === `[button] ${cleaned}`, log.trim().split('\n').pop());
+  check('staged: pane back to idle after the site sent', after.state === 'idle' && after.hint.includes('gesendet'), JSON.stringify(after));
+}
+{
+  await stagedSetup('#chat');
+  await glass().locator('#review').click();
+  await page.waitForTimeout(500);
+  const v = await page.evaluate(() => ({ value: document.getElementById('chat').value, mode: document.querySelector('panzerglass-root').dataset.mode }));
+  const state = await glass().evaluate(() => document.body.className);
+  check('staged: click on text → field emptied, back to editing', v.value === '' && v.mode === 'open' && state === 'editing', JSON.stringify({ ...v, state }));
+}
+{
+  await stagedSetup('#forminput');
+  await glass().locator('#review').press('Escape');
+  await page.waitForTimeout(500);
+  const v = await page.evaluate(() => document.getElementById('forminput').value);
+  const state = await glass().evaluate(() => document.body.className);
+  check('staged: Esc → field emptied, idle', v === '' && state === 'idle', JSON.stringify({ v, state }));
+}
+
 // drop outside a field
 await freshPage();
 await dragTo('h1');

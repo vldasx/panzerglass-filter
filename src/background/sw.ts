@@ -111,6 +111,32 @@ async function deliver(tabId: number, resultId: string): Promise<DeliverResponse
   }
 }
 
+// ---------- Große Änderung 1: staged text in the field ----------
+async function stage(tabId: number, resultId: string): Promise<boolean> {
+  const store = await S.get([pendingKey(tabId), targetKey(tabId)]);
+  const pending = store[pendingKey(tabId)] as Pending | undefined;
+  const target = store[targetKey(tabId)] as TargetRef | undefined;
+  if (!pending || pending.id !== resultId || !target) return false;
+  const msg: ToContent = { target: 'content', type: 'stage', text: pending.cleaned };
+  try {
+    return !!(await chrome.tabs.sendMessage(tabId, msg, { frameId: target.frameId }));
+  } catch {
+    return false;
+  }
+}
+async function unstage(tabId: number): Promise<boolean> {
+  const target = (await S.get(targetKey(tabId)))[targetKey(tabId)] as TargetRef | undefined;
+  if (!target) return true;
+  const msg: ToContent = { target: 'content', type: 'unstage' };
+  try { return !!(await chrome.tabs.sendMessage(tabId, msg, { frameId: target.frameId })); } catch { return false; }
+}
+async function stagedSent(tabId: number, frameId: number) {
+  const target = (await S.get(targetKey(tabId)))[targetKey(tabId)] as TargetRef | undefined;
+  if (!target || target.frameId !== frameId) return;
+  await S.remove(pendingKey(tabId));
+  chrome.runtime.sendMessage({ target: 'glass', type: 'staged-sent', tabId }).catch(() => {});
+}
+
 // ---------- chrome.debugger (trusted input), attached only for the moment of use ----------
 async function withDebugger<T>(tabId: number, fn: (t: chrome.debugger.Debuggee) => Promise<T>): Promise<T> {
   const t: chrome.debugger.Debuggee = { tabId };
@@ -155,6 +181,17 @@ chrome.runtime.onMessage.addListener((msg: ToBackground, sender, sendResponse) =
     case 'send':
       if (tabId == null || !isGlass(sender)) return false;
       return reply(deliver(tabId, msg.resultId));
+
+    case 'stage':
+      if (tabId == null || !isGlass(sender)) return false;
+      return reply(stage(tabId, msg.resultId));
+    case 'unstage':
+      if (tabId == null || !isGlass(sender)) return false;
+      return reply(unstage(tabId));
+    case 'staged-sent':
+      if (tabId == null || isGlass(sender)) return false;
+      void stagedSent(tabId, sender.frameId ?? 0);
+      return false;
 
     case 'register-target':
       if (tabId == null) return false;

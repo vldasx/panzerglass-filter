@@ -3,9 +3,11 @@
 
 import type { GlassToParent, ParentToGlass, ToBackground, ToGlass, ProcessResponse, DeliverResponse } from '../shared/messages.ts';
 import type { EngineStatus, HistoryEntry, ProcessResult, TaggedSpan } from '../shared/types.ts';
+import { STAGE_IN_FIELD } from '../shared/config.ts';
 import { ABOUT, APP_FULL_NAME, APP_NAME, APP_SUBTITLE, APP_VERSION, HELP } from '../shared/about.ts';
 
-type State = 'idle' | 'targeting' | 'editing' | 'review' | 'sending';
+// 'staged' = Große Änderung 1: cleaned text already waits in the site's field, pane lifted above it
+type State = 'idle' | 'targeting' | 'editing' | 'review' | 'staged' | 'sending';
 
 interface UiState { draft: string; last: ProcessResult | null; history: HistoryEntry[] }
 
@@ -82,11 +84,12 @@ function setStatus(text: string, error = false) {
 function hintFor(s: State) {
   if (s === 'editing') return 'Enter = filtern · Umschalt+Enter = neue Zeile · Esc = schließen';
   if (s === 'review') return 'Änderungen prüfen, dann Senden. Jede Bearbeitung führt zurück zur Eingabe.';
+  if (s === 'staged') return 'Der gefilterte Text steht schon im Feld darunter: dort senden. Zum Bearbeiten hier auf den Text klicken.';
   return '';
 }
 
 function renderEngine() {
-  const show = (state === 'editing' || state === 'review') && engine.state !== 'ready' && (engine.state === 'loading' || engine.state === 'error');
+  const show = (state === 'editing' || state === 'review' || state === 'staged') && engine.state !== 'ready' && (engine.state === 'loading' || engine.state === 'error');
   loader.hidden = !show || (engine.state === 'loading' && engine.progress >= 1);
   if (engine.state === 'error') {
     loaderText.textContent = 'Das Modell konnte nicht geladen werden.';
@@ -102,10 +105,11 @@ function setState(s: State) {
   if (tipFor && s !== state) closeTip();
   state = s;
   document.body.className = s;
-  sendBtn.hidden = s !== 'review';
-  input.hidden = s === 'review';
-  review.hidden = s !== 'review';
-  if (s === 'editing' || s === 'review') setStatus(hintFor(s));
+  const shown = s === 'review' || s === 'staged';
+  sendBtn.hidden = !shown;
+  input.hidden = shown;
+  review.hidden = !shown;
+  if (s === 'editing' || shown) setStatus(hintFor(s));
   renderEngine();
   if (s === 'editing' || s === 'review') requestAnimationFrame(reportPanelRect);
 }
@@ -132,6 +136,7 @@ function openPanel() {
 }
 
 function collapse() {
+  if (state === 'staged') void unstage(); // close without sending: take the staged text out of the field again
   save(true);
   panel.style.removeProperty('--dx'); panel.style.removeProperty('--dy');
   setState('idle');
@@ -182,6 +187,7 @@ window.addEventListener('message', (e) => {
 // engine progress broadcast
 chrome.runtime.onMessage.addListener((m: ToGlass) => {
   if (m?.target === 'glass' && m.type === 'engine-progress') { engine = m.status; renderEngine(); }
+  if (m?.target === 'glass' && m.type === 'staged-sent' && m.tabId === tabId && state === 'staged') stagedSent();
   return false;
 });
 
@@ -214,15 +220,45 @@ async function processDraft() {
     review.replaceChildren(renderDiff(res.result.original, res.result.spans));
     setState('review');
     const n = res.result.spans.length;
-    setStatus(`${n === 0 ? 'Nichts zu ersetzen' : `${n} ${n === 1 ? 'Ersetzung' : 'Ersetzungen'}`} · ${res.result.ms} ms`);
+    const summary = `${n === 0 ? 'Nichts zu ersetzen' : `${n} ${n === 1 ? 'Ersetzung' : 'Ersetzungen'}`} · ${res.result.ms} ms`;
+    setStatus(summary);
     review.focus();
+    if (STAGE_IN_FIELD) await stageInField(res.result.id, summary);
   } finally {
     busy = false;
   }
 }
 
+// ---------- Große Änderung 1: text waits in the site's field ----------
+async function stageInField(resultId: string, summary: string) {
+  const ok = await bg<boolean>({ target: 'background', type: 'stage', resultId }).catch(() => false);
+  if (state !== 'review' || ui.last?.id !== resultId) { if (ok) void unstage(); return; }
+  if (!ok) { setStatus(`${summary} · Einfügen ins Feld nicht möglich, bitte hier Senden`, true); return; }
+  setState('staged');
+  setStatus(`${summary} · ${hintFor('staged')}`);
+  toParent({ gs: 1, type: 'stage', on: true });
+}
+function unstage() {
+  return bg<boolean>({ target: 'background', type: 'unstage' }).catch(() => false);
+}
+function stagedSent() {
+  const result = ui.last;
+  if (result) ui.history.push({ original: result.original, cleaned: result.cleaned, spans: result.spans, sentAt: Date.now() });
+  ui.draft = ''; ui.last = null;
+  input.value = '';
+  save(true);
+  panel.style.removeProperty('--dx'); panel.style.removeProperty('--dy');
+  setState('idle');
+  toParent({ gs: 1, type: 'collapse' });
+  flashTile('gesendet ✓', 2500);
+}
+
 // ---------- REVIEW: any edit hides Send and returns to EDITING ----------
 function backToEditing() {
+  if (state === 'staged') {
+    void unstage(); // the staged text disappears from the site's field
+    toParent({ gs: 1, type: 'stage', on: false });
+  }
   ui.last = null;
   save();
   setState('editing');
@@ -240,7 +276,7 @@ review.addEventListener('click', backToEditing);
 // ---------- SENDING ----------
 sendBtn.addEventListener('click', async () => {
   const result = ui.last;
-  if (state !== 'review' || !result) return;
+  if ((state !== 'review' && state !== 'staged') || !result) return;
   setState('sending');
   await new Promise((r) => setTimeout(r, 280)); // fly-away animation
   // collapse first so focus can move to the site's field
@@ -263,13 +299,16 @@ sendBtn.addEventListener('click', async () => {
 
 // ---------- panel: Esc, close, move ----------
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && (state === 'editing' || state === 'review')) { e.preventDefault(); collapse(); }
+  if (e.key === 'Escape' && (state === 'editing' || state === 'review' || state === 'staged')) {
+    e.preventDefault();
+    collapse();
+  }
 });
 closeBtn.addEventListener('click', collapse);
 
 let moving: { x: number; y: number; dx: number; dy: number } | null = null;
 handle.addEventListener('pointerdown', (e) => {
-  if ((e.target as HTMLElement).closest('button')) return;
+  if ((e.target as HTMLElement).closest('button') || state === 'staged') return;
   handle.setPointerCapture(e.pointerId);
   const dx = parseFloat(panel.style.getPropertyValue('--dx')) || 0;
   const dy = parseFloat(panel.style.getPropertyValue('--dy')) || 0;
@@ -355,6 +394,9 @@ document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && tipFor) 
 document.title = APP_FULL_NAME;
 document.querySelectorAll('#tileName, .eng-name').forEach((n) => { n.textContent = APP_NAME; });
 document.querySelectorAll('#tileSub, .eng-sub').forEach((n) => { n.textContent = APP_SUBTITLE; });
+
+// dev builds only: lets the E2E test stage a seeded result without running the model
+if (__DEV__) (window as unknown as { __pgStage?: () => Promise<void> }).__pgStage = () => (ui.last ? stageInField(ui.last.id, 'Test') : Promise.resolve());
 
 // ---------- boot ----------
 restore().finally(() => {

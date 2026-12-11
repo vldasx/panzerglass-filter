@@ -4,7 +4,10 @@
 
 import type { GlassToParent, ParentToGlass, ToBackground, ToContent } from '../shared/messages.ts';
 import { elementAt, findEditable, Highlight, type Editable } from './target.ts';
-import { deliver } from './send.ts';
+import { deliver, insert } from './send.ts';
+import { readText, norm, selectAll, isEmptyField } from './insert.ts';
+import { STAGE_POLL_MS } from '../shared/config.ts';
+import { isTextControl } from './target.ts';
 
 declare global { interface Window { __panzerglass?: boolean } }
 
@@ -73,13 +76,58 @@ function main() {
   // ---------- messages from the service worker ----------
   chrome.runtime.onMessage.addListener((msg: ToContent, _sender, sendResponse) => {
     if (msg?.target !== 'content') return false;
-    if (msg.type === 'release-target') { target = null; return false; }
+    if (msg.type === 'release-target') { stopWatch(); target = null; return false; }
     if (msg.type === 'deliver') {
+      stopWatch();
       deliver(target, msg.text, msg.chain).then(sendResponse, () => sendResponse({ ok: false, reason: 'error' }));
       return true;
     }
+    if (msg.type === 'stage') {
+      stopWatch();
+      const el = target;
+      if (!el || !el.isConnected) { sendResponse(false); return false; }
+      insert(el, msg.text).then((ok) => { if (ok) watch(el, msg.text); sendResponse(ok); }, () => sendResponse(false));
+      return true;
+    }
+    if (msg.type === 'unstage') {
+      const text = staged?.text;
+      stopWatch();
+      const el = target;
+      if (el?.isConnected && text && norm(readText(el)) === norm(text)) clearField(el);
+      sendResponse(true);
+      return false;
+    }
     return false;
   });
+
+  // ---------- Große Änderung 1: watch the staged text until the site sends it ----------
+  // Sent = the field was emptied or removed by the site. If the user only edits it there, it is not reported.
+  let staged: { el: Editable; text: string; timer: number } | null = null;
+  function watch(el: Editable, text: string) {
+    const timer = window.setInterval(() => {
+      if (!staged) return;
+      if (!el.isConnected || isEmptyField(el)) {
+        stopWatch();
+        bg({ target: 'background', type: 'staged-sent' }).catch(() => {});
+      }
+    }, STAGE_POLL_MS);
+    staged = { el, text, timer };
+  }
+  function stopWatch() {
+    if (staged) clearInterval(staged.timer);
+    staged = null;
+  }
+  function clearField(el: Editable) {
+    if (isTextControl(el)) {
+      const proto = el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+      Object.getOwnPropertyDescriptor(proto, 'value')?.set?.call(el, '');
+      el.dispatchEvent(new InputEvent('input', { bubbles: true, composed: true, inputType: 'deleteContentBackward' }));
+      return;
+    }
+    selectAll(el);
+    document.execCommand('delete');
+    el.blur();
+  }
 
   if (isTop) mountGlass();
 
@@ -105,6 +153,9 @@ function main() {
       /* idle + an open "i"/"?" bubble: the iframe grows to the left, the tile stays where it was */
       iframe.tip  { width: ${TIP_W}px; height: ${TIP_H}px; right: ${MARGIN}px; top: calc(50% - ${TIP_H / 2}px); left: auto; bottom: auto; }
       iframe.open { inset: 0; width: 100vw; height: 100vh; }
+      /* Große Änderung 1: only the lifted pane, the site's field below stays usable */
+      iframe.staged { right: auto; bottom: auto; }
+      .staged-mode .pane { display: block; }
       iframe.idle, iframe.drag { backdrop-filter: blur(6px) saturate(1.25); -webkit-backdrop-filter: blur(6px) saturate(1.25); }
       .tilepane { position: fixed; display: none; width: ${TILE}px; height: ${TILE}px; right: ${MARGIN}px; top: calc(50% - ${TILE / 2}px);
                   backdrop-filter: blur(6px) saturate(1.25); -webkit-backdrop-filter: blur(6px) saturate(1.25); }
@@ -131,9 +182,10 @@ function main() {
     // some SPAs wipe <html> children; re-attach
     new MutationObserver(attach).observe(document.documentElement, { childList: true });
 
-    let mode: 'idle' | 'drag' | 'open' | 'tip' = 'idle';
+    let mode: 'idle' | 'drag' | 'open' | 'tip' | 'staged' = 'idle';
+    let targetFrame: HTMLIFrameElement | null = null; // nested frame that owns the target, if any
     let grabX = 0, grabY = 0, left = 0, top = 0;
-    const setMode = (m: typeof mode) => { mode = m; frame.className = m; wrap.classList.toggle('open-mode', m === 'open'); wrap.classList.toggle('drag-mode', m === 'drag'); wrap.classList.toggle('tip-mode', m === 'tip'); if (__DEV__) host.dataset.mode = m; };
+    const setMode = (m: typeof mode) => { mode = m; frame.className = m; wrap.classList.toggle('open-mode', m === 'open'); wrap.classList.toggle('drag-mode', m === 'drag'); wrap.classList.toggle('tip-mode', m === 'tip'); wrap.classList.toggle('staged-mode', m === 'staged'); if (__DEV__) host.dataset.mode = m; };
     setMode('idle');
 
     const post = (m: ParentToGlass) => frame.contentWindow?.postMessage(m, EXT_ORIGIN);
@@ -151,20 +203,41 @@ function main() {
       const res = resolvePoint(p.x, p.y, 'move', host);
       let found = false;
       if (res?.kind === 'self') {
-        target = res.el;
+        target = res.el; targetFrame = null;
         found = await bg<boolean>({ target: 'background', type: 'register-target' }).catch(() => false);
       } else if (res?.kind === 'child') {
         // start waiting first, then let the nested frame resolve the drop and claim it
         const waiting = bg<boolean>({ target: 'background', type: 'await-child-claim' }).catch(() => false);
+        const child = probedChild;
         forward(probedChild, 'drop', p.x, p.y);
         found = await waiting;
-        if (found) target = null;
+        if (found) { target = null; targetFrame = child; }
       }
       clearProbe();
       frame.style.left = ''; frame.style.top = '';
       setMode(found ? 'open' : 'idle');
       post({ gs: 1, type: 'drop-result', found });
     }
+
+    // Große Änderung 1: the pane sits above the target field (or below it when there is no room above)
+    function placeStaged() {
+      const el = target?.isConnected ? target : targetFrame?.isConnected ? targetFrame : null;
+      const vw = window.innerWidth, vh = window.innerHeight, GAP = 14, MIN_H = 230;
+      const w = Math.min(820, vw - 48);
+      let x = (vw - w) / 2, y = 16, h = Math.min(440, vh - 32);
+      if (el) {
+        const t = el.getBoundingClientRect();
+        x = Math.min(Math.max(16, t.left + t.width / 2 - w / 2), vw - w - 16);
+        const above = t.top - GAP - 16;
+        const below = vh - t.bottom - GAP - 16;
+        if (above >= MIN_H || above >= below) { h = Math.max(Math.min(440, above), Math.min(MIN_H, vh - 32)); y = Math.max(16, t.top - GAP - h); }
+        else { h = Math.min(440, below); y = t.bottom + GAP; }
+      }
+      const box = { left: `${x}px`, top: `${y}px`, width: `${w}px`, height: `${h}px` };
+      Object.assign(frame.style, box);
+      Object.assign(pane.style, box);
+    }
+    window.addEventListener('resize', () => { if (mode === 'staged') placeStaged(); });
 
     shield.addEventListener('pointermove', (e) => { if (mode === 'drag') moveTo({ x: e.clientX, y: e.clientY }); });
     shield.addEventListener('pointerup', (e) => { if (mode === 'drag') void dropAt({ x: e.clientX, y: e.clientY }); });
@@ -191,7 +264,12 @@ function main() {
         case 'drag-end':
           if (mode === 'drag') void dropAt(pagePoint(m.x, m.y));
           break;
+        case 'stage':
+          if (m.on && (mode === 'open' || mode === 'staged')) { setMode('staged'); placeStaged(); }
+          else if (!m.on && mode === 'staged') { frame.removeAttribute('style'); setMode('open'); }
+          break;
         case 'panel-rect':
+          if (mode === 'staged') break;
           Object.assign(pane.style, { left: `${m.x}px`, top: `${m.y}px`, width: `${m.w}px`, height: `${m.h}px` });
           break;
         case 'tip':
@@ -199,7 +277,7 @@ function main() {
           break;
         case 'collapse':
           clearProbe();
-          frame.style.left = ''; frame.style.top = '';
+          frame.removeAttribute('style');
           setMode('idle');
           post({ gs: 1, type: 'collapsed' });
           break;

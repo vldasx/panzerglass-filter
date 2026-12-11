@@ -10,6 +10,11 @@ export type ToBackground =
   | { target: 'background'; type: 'engine-status' }
   | { target: 'background'; type: 'process'; text: string }
   | { target: 'background'; type: 'send'; resultId: string }
+  // Große Änderung 1: put the cleaned text of a result into the target field without sending / take it out again
+  | { target: 'background'; type: 'stage'; resultId: string }
+  | { target: 'background'; type: 'unstage' }
+  // content script: the staged text left the field (the site sent it)
+  | { target: 'background'; type: 'staged-sent' }
   | { target: 'background'; type: 'tab-id' }
   // content script (top frame) registers its own target / waits for a nested frame
   | { target: 'background'; type: 'register-target' }
@@ -27,12 +32,17 @@ export type ToOffscreen =
   | { target: 'offscreen'; type: 'connect' };
 
 /** offscreen -> glass pages (broadcast) */
-export type ToGlass = { target: 'glass'; type: 'engine-progress'; status: EngineStatus };
+export type ToGlass =
+  | { target: 'glass'; type: 'engine-progress'; status: EngineStatus }
+  /** the staged text was sent by the site (carries no text) */
+  | { target: 'glass'; type: 'staged-sent'; tabId: number };
 
 /** service worker -> content script (frame that owns the target) */
 export type ToContent =
   | { target: 'content'; type: 'deliver'; text: string; chain: SendStep[] }
-  | { target: 'content'; type: 'release-target' };
+  | { target: 'content'; type: 'release-target' }
+  | { target: 'content'; type: 'stage'; text: string }
+  | { target: 'content'; type: 'unstage' };
 
 export interface AnalyzeResponse { ok: true; spans: RawSpan[]; ms: number }
 export interface ErrorResponse { ok: false; error: string }
@@ -53,6 +63,8 @@ export type GlassToParent =
   | { gs: 1; type: 'panel-rect'; x: number; y: number; w: number; h: number }
   /** "i"/"?" bubble opened or closed on the idle tile: the parent makes room for it */
   | { gs: 1; type: 'tip'; open: boolean }
+  /** Große Änderung 1: lift the pane above the target field (on) or back to the full overlay (off) */
+  | { gs: 1; type: 'stage'; on: boolean }
   | { gs: 1; type: 'ready' };
 
 export type ParentToGlass =

@@ -120,6 +120,20 @@ Weichzeichnung nur unter der Scheibe.
 - Lizenz **PolyForm Strict 1.0.0**: kostenlos für nicht-kommerzielle Zwecke, keine Weitergabe, keine Änderungen.
   Das Modell selbst bleibt unter seiner eigenen Lizenz Apache-2.0 und wird nicht mitgeliefert, sondern von Hugging Face geladen.
 
+## E12 — Große Änderung 1: gefilterter Text wartet im Feld der Website
+
+- Nach dem ersten Enter fügt der Service Worker (über das Content-Script des Ziel-Frames) den gefilterten Text ein, **ohne zu senden**.
+  Es gelten dieselben Garantien wie in E6: nur die Kopie des Service Workers, nur zur aktuellen Ergebnis-ID.
+- Die Elternseite verkleinert den iframe auf genau die Scheibe und legt ihn über das Ziel (bzw. das iframe, das es enthält);
+  keine Abdunklung, keine Abdeckung, daher bleibt die Website bedienbar.
+- Das Content-Script fragt das Feld alle 250 ms ab. „Gesendet“ = Feld leer oder aus dem DOM entfernt. Bearbeitet der Nutzer
+  den Text dort, wird nichts gemeldet.
+- Klick auf den Text in der Scheibe, Esc oder × entfernen den Text wieder aus dem Feld, aber nur, wenn dort noch genau der
+  gefilterte Text steht (eigene Eingaben des Nutzers werden nicht gelöscht).
+- Zurück zum alten Ablauf: `STAGE_IN_FIELD = false` in `src/shared/config.ts`, oder Rückkehr zum Commit
+  „Umbenennung in Panzerglass Filter …“ (Stand direkt vor dieser Änderung).
+- E2E-Tests: Senden über den Knopf der Website, Klick auf den Text (Feld wird geleert), Esc (Feld wird geleert).
+
 ## Bekannte Einschränkungen / auf echten Websites zu prüfen
 
 - Erster echter Modelllauf (E1).

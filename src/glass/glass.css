@@ -27,7 +27,8 @@ html, body { margin: 0; height: 100%; background: transparent; overflow: hidden;
 .noise { position: absolute; inset: 0; width: 100%; height: 100%; opacity: .10; mix-blend-mode: overlay; pointer-events: none; z-index: 0; }
 
 /* frosted white "i" / "?" on the right side */
-.rail { position: absolute; right: 0; top: 0; bottom: 0; width: 40px; display: flex; flex-direction: column; align-items: center; padding-top: 6px; z-index: 2; }
+.rail { position: absolute; right: 0; top: 0; bottom: 0; width: 40px; display: flex; flex-direction: column; align-items: center; padding-top: 4px; z-index: 2; }
+.tile .mark { height: 30px; font-size: 18px; }
 .mark { all: unset; cursor: pointer; width: 40px; height: 40px; display: flex; align-items: center; justify-content: center;
   font: 700 20px/1 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: rgba(255,255,255,.92);
   text-shadow: 0 0 1px rgba(255,255,255,.95), 0 0 6px rgba(255,255,255,.55), 0 1px 2px rgba(0,50,55,.55); filter: blur(.25px); }
@@ -55,7 +56,7 @@ html, body { margin: 0; height: 100%; background: transparent; overflow: hidden;
   cursor: grab; user-select: none; touch-action: none; }
 .tile-text { position: absolute; left: 12px; right: 10px; bottom: 11px; display: flex; flex-direction: column; gap: 0; z-index: 1; }
 .tile:active, body.targeting .tile { cursor: grabbing; }
-.tile-name { font-weight: 800; font-size: 16px; line-height: 1.1; letter-spacing: .01em; color: #0f2a2c; }
+.tile-name { font-weight: 800; font-size: 15px; line-height: 1.1; letter-spacing: .01em; color: #0f2a2c; }
 .tile-sub { font-size: 10px; font-weight: 600; letter-spacing: .28em; text-transform: uppercase; color: rgba(14,48,50,.75); margin: 1px 0 4px 1px; }
 .tile-hint { font-size: 10.5px; color: rgba(14,40,42,.8); line-height: 1.2; }
 body.targeting .tile { box-shadow: inset 0 0 0 1px #fff, inset 0 0 0 3px rgba(80,190,165,.9), 0 18px 50px rgba(0,0,0,.3); }
@@ -108,6 +109,13 @@ span.tag { color: var(--tag); background: var(--tag-bg); border-radius: 0; paddi
 .loader-sub { font-size: 12px; color: var(--muted); max-width: 360px; }
 .bar { width: min(360px, 70%); height: 6px; background: rgba(0,0,0,.08); overflow: hidden; }
 .bar-fill { height: 100%; width: 0; background: #1f6f78; transition: width .2s; }
+
+/* Große Änderung 1: the iframe is exactly the lifted pane */
+body.staged .panel { left: 0; top: 0; width: 100%; height: 100%; transform: none; animation: none; }
+body.staged .engraving { font-size: clamp(40px, 8vw, 90px); }
+body.staged .handle { cursor: default; }
+body.staged .review { cursor: pointer; }
+.status.error { color: var(--del); }
 
 /* SENDING: short animation, the pane flies to the corner */
 body.sending .panel { animation: fly .28s ease-in forwards; }

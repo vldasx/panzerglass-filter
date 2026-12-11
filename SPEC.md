@@ -40,6 +40,25 @@ IDLE ──ziehen──► TARGETING ──ablegen auf Feld──► EDITING ─
 | **REVIEW** | Text mit markierten Änderungen: Original rot durchgestrichen, daneben grüne Kennung (`[PERSON_1]`). Unten Knopf **Senden**. | Ändert der Nutzer etwas → Senden verschwindet, zurück zu EDITING, bis erneut gefiltert wird. |
 | **SENDING** | Kurze Animation. | Einfügen in das gemerkte Feld + Senden (§6). Die Scheibe kehrt in IDLE zurück. |
 
+### 2.1 Große Änderung 1: Vorschau direkt im Feld (Standard, abschaltbar)
+
+Schalter `STAGE_IN_FIELD` in `src/shared/config.ts` (`false` = alter Ablauf oben).
+
+```
+EDITING ──Enter──► STAGED ──Senden auf der Website (Knopf/Pfeil/Enter)──► IDLE („gesendet ✓“)
+                     │
+                     ├─Klick auf den Text in der Scheibe─► EDITING (Text im Feld der Website wird wieder entfernt)
+                     └─Esc / ×─► IDLE (Text im Feld der Website wird wieder entfernt)
+```
+
+- Nach dem ersten Enter steht der gefilterte Text **sofort im Eingabefeld der Website**.
+- Die große Scheibe rückt nach oben (über das Feld; ist oben kein Platz, darunter), ohne Abdunklung: Das Feld und sein
+  Senden-Knopf bleiben sichtbar und bedienbar.
+- Der Nutzer sendet mit dem Knopf oder Pfeil der Website (oder Enter dort). Erkennt die Erweiterung, dass das Feld
+  geleert wurde, wandert der Eintrag in den Verlauf und die Scheibe geht in IDLE.
+- „Senden“ in der Scheibe bleibt als Alternative (Sendekette §6.4).
+- Ändert der Nutzer den Text im Feld der Website selbst, gilt das nicht als gesendet.
+
 - Text und Verlauf bleiben **während der ganzen Sitzung** in der Scheibe sichtbar (beim erneuten Öffnen stehen frühere Einträge oben).
 - Die große Scheibe lässt sich verschieben; nach dem Senden kehrt sie immer an den rechten Rand zurück.
 - `Esc` bringt die Scheibe ohne Senden in IDLE zurück.

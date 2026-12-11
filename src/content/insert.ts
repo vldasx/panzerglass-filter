@@ -9,6 +9,11 @@ export function readText(el: Editable): string {
   return isTextControl(el) ? el.value : (el.innerText ?? el.textContent ?? '');
 }
 
+/** The field is empty (whitespace only). */
+export function isEmptyField(el: Editable): boolean {
+  return norm(readText(el)) === '';
+}
+
 export function fieldContains(el: Editable, text: string): boolean {
   return norm(readText(el)).includes(norm(text));
 }
