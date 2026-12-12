@@ -168,6 +168,11 @@ Weichzeichnung nur unter der Scheibe.
   verschieben sich nicht mit dem iframe, daher kein Zittern. Der Schild der Seite liefert dieselben Werte als zweite Quelle.
 - Abgelegte Scheibe über einem Feld: Die Scheibe steht über dem Feld, sobald darüber mindestens 220 px Platz sind
   (z. B. das mittige Feld bei claude.ai); darunter nur, wenn das Feld ganz oben im Fenster sitzt.
+- Maßgeblich ist der **sichtbare** Teil des Feldes: Bei langem Text scrollt der Text im Eingabekasten (Kimi, Claude),
+  das Editierelement selbst beginnt dann weit oberhalb des Fensters. Ohne diese Korrektur landete die Scheibe unter dem Feld.
+- Prüfung: Claude in Chrome entfernt die iframes anderer Erweiterungen aus den Tabs, die es steuert; die Scheibe ist dort
+  nicht sichtbar. Geprüft wird daher mit der echten Erweiterung auf Nachbauten mit den im Browser des Nutzers gemessenen
+  Maßen von ChatGPT, Claude und Kimi (1536 × 650).
 
 ## E17 — Installation (geplant): Modell und gemeinsame Dateien in einem gemeinsamen Ordner
 

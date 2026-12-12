@@ -228,6 +228,28 @@ function main() {
       post({ gs: 1, type: 'drop-result', found });
     }
 
+    // The part of an element that is actually on screen: a long text scrolls inside the site's composer
+    // (Kimi, Claude), so the editable's own rect can start far above the visible box.
+    function visibleRect(el: Element) {
+      const r = el.getBoundingClientRect();
+      let top = r.top, bottom = r.bottom, left = r.left, right = r.right;
+      let n: Element | null = el;
+      while (n) {
+        const p: Element | null = n.parentElement ?? ((n.getRootNode() as ShadowRoot).host ?? null);
+        if (!p || p === document.documentElement) break;
+        const cs = getComputedStyle(p);
+        if (cs.overflowY !== 'visible' || cs.overflowX !== 'visible') {
+          const c = p.getBoundingClientRect();
+          top = Math.max(top, c.top); bottom = Math.min(bottom, c.bottom);
+          left = Math.max(left, c.left); right = Math.min(right, c.right);
+        }
+        n = p;
+      }
+      top = Math.max(top, 0); bottom = Math.min(bottom, window.innerHeight);
+      if (bottom <= top) return r; // fully clipped: fall back to the raw rect
+      return { top, bottom, left, right, width: right - left, height: bottom - top };
+    }
+
     // Große Änderung 1: the pane sits above the target field and leaves the field's bottom (Send button) visible.
     // A field that grew tall with the text is partly covered, so the pane never gets too small to read.
     function placeStaged() {
@@ -236,7 +258,7 @@ function main() {
       const w = Math.min(860, vw - 2 * EDGE);
       let x = (vw - w) / 2, y = EDGE, h = Math.round(vh * 0.55);
       if (el) {
-        const t = el.getBoundingClientRect();
+        const t = visibleRect(el);
         x = Math.min(Math.max(EDGE, t.left + t.width / 2 - w / 2), vw - w - EDGE);
         const minH = Math.round(vh * 0.45);
         const above = t.top - GAP - EDGE;
