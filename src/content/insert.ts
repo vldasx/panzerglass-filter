@@ -9,6 +9,11 @@ export function readText(el: Editable): string {
   return isTextControl(el) ? el.value : (el.innerText ?? el.textContent ?? '');
 }
 
+/** The field is empty (whitespace only). */
+export function isEmptyField(el: Editable): boolean {
+  return norm(readText(el)) === '';
+}
+
 export function fieldContains(el: Editable, text: string): boolean {
   return norm(readText(el)).includes(norm(text));
 }
@@ -61,12 +66,21 @@ export async function insertDom(el: Editable, text: string): Promise<boolean> {
   dt.setData('text/plain', text);
   const ev = new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true, composed: true });
   el.dispatchEvent(ev);
-  await tick(60);
-  if (fieldMatches(el, text)) return true;
-  if (!ev.defaultPrevented) {
+  // editors such as Kimi's apply a paste asynchronously: give them time before falling back
+  // (the fallback is chrome.debugger, which shows Chrome's "debugging" bar)
+  if (await waitMatch(el, text, 800)) return true;
+  if (!ev.defaultPrevented || isEmptyField(el)) {
     selectAll(el);
     document.execCommand('insertText', false, text);
-    await tick(60);
+    if (await waitMatch(el, text, 400)) return true;
+  }
+  return fieldMatches(el, text);
+}
+
+async function waitMatch(el: Editable, text: string, ms: number): Promise<boolean> {
+  for (let t = 0; t < ms; t += 50) {
+    if (fieldMatches(el, text)) return true;
+    await tick(50);
   }
   return fieldMatches(el, text);
 }

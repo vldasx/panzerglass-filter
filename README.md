@@ -1,57 +1,75 @@
-# Glasscheibe
+# Panzerglass Filter
 
-Chrome (MV3) extension that anonymizes text locally before it reaches any web input field.
-Spec: [SPEC.md](SPEC.md) · Implementation decisions: [DECISIONS.md](DECISIONS.md)
+Browser-Erweiterung (Chrome, Manifest V3), die Text **lokal** anonymisiert, bevor er ein Eingabefeld im Web erreicht
+(KI-Chats, E-Mail, Formulare). Ein kleines lokales Modell erkennt personenbezogene Daten; nichts verlässt den Rechner.
 
-## Install (unpacked)
+Version 1.2.0 · Miletin software · Lizenz: [PolyForm Strict 1.0.0](LICENSE) (kostenlos für nicht-kommerzielle Nutzung)
+
+Spezifikation: [SPEC.md](SPEC.md) · Entscheidungen: [DECISIONS.md](DECISIONS.md)
+
+## Installation (entpackt)
 
 ```bash
 npm install
-npm run build          # production build -> dist/
+npm run build          # Produktions-Build -> dist/
 ```
 
-Chrome → `chrome://extensions` → Developer mode → **Load unpacked** → choose `dist/`.
+Chrome → `chrome://extensions` → Entwicklermodus → **Entpackte Erweiterung laden** → `dist/` wählen.
 
-On first use (when you start dragging the pane) the model (~0.3 GB) downloads once from Hugging Face; the pane shows progress.
-After that it works offline.
+Beim ersten Ziehen der Scheibe wird das Modell (ca. 0,3 GB) einmalig von Hugging Face geladen; die Scheibe zeigt den
+Fortschritt. Danach läuft alles offline.
 
-`npm run build:dev` builds with dev logging (console shows which send step worked per hostname, never text),
-source maps, and an open shadow root for tests.
+`npm run build:dev` baut mit Entwickler-Protokoll (die Konsole zeigt pro Hostname, welcher Sendeschritt funktioniert hat,
+niemals Text), Source-Maps und offener Shadow-Root für Tests.
 
-## Use
+## Benutzung
 
-1. Drag the small glass pane (bottom right) onto a text field. The field gets an outline while you hover.
-2. Type or paste. **Shift+Enter** = new line, **Enter** = clean.
-3. Check the changes: original in red strikethrough, replacement tag in green (hover = type and confidence).
-   Any edit hides **Send** until you clean again.
-4. **Send** puts only the cleaned text into the field and sends it. **Esc** closes without sending.
+1. Die kleine Scheibe (unten rechts) auf ein Eingabefeld ziehen. Das Feld wird beim Darüberfahren umrandet.
+   Wird sie an einer Stelle ohne Eingabefeld losgelassen, bleibt sie dort liegen (frei auf dem ganzen Bildschirm, Position gespeichert).
+   Das ✕ auf der kleinen Scheibe schaltet die Erweiterung aus; wieder ein über das Symbol in der Chrome-Leiste.
+2. Die große Scheibe reicht beim Schreiben vom oberen bis zum unteren Rand des Fensters.
+   Tippen oder einfügen. **Umschalt+Enter** = neue Zeile, **Enter** = filtern.
+3. Erst nach Enter steht der gefilterte Text im Feld der Website und die Scheibe rückt darüber, sodass Feld und Senden-Knopf sichtbar sind. Original rot durchgestrichen,
+   Ersatzkennung grün. Gesendet wird mit dem Knopf/Pfeil der Website.
+4. **Roter Kreis** neben einem ersetzten Wort: „Dem LLM zeigen und zu den Ausnahmen hinzufügen?“ → *Ja, immer erlauben*
+   (Ausnahme, in „i“ löschbar), *Nur dieses Mal* oder *Abbrechen*.
+5. Klick in den Text der Scheibe: Die Scheibe wird wieder groß, der Text verschwindet aus dem Feld der Website, man bearbeitet direkt im gefilterten Text,
+   **Enter** filtert neu. **Esc** schließt ohne Senden.
+6. Symbol in der Chrome-Leiste: Klick schaltet die Erweiterung aus (grau, „AUS“) und wieder ein.
+
+„i“ auf der Scheibe zeigt Version, Lizenz, Modell und Standards, „?“ eine Kurzanleitung.
 
 ## Tests
 
 ```bash
-npm test                         # unit tests: alignment, windows, span decoding, tagging
-npm run build:dev && node test/e2e/smoke.mjs [/path/to/chrome-for-testing]
+npm test                         # Unit-Tests: Ausrichtung, Fenster, Span-Dekodierung, Kennungen
+npm run build:dev && node test/e2e/smoke.mjs [/pfad/zu/chrome-for-testing]
 ```
 
-The E2E smoke test loads the extension into Chrome for Testing (branded Chrome ignores `--load-extension`), opens
-`test/pages/index.html`, and checks drag & drop, review rendering, Send, insertion and every step of the send chain on
-textarea, contenteditable, form input, separate Send button, nested iframe, re-rendered field. It seeds a processed result
-instead of running the model, so it needs no network.
+Der E2E-Smoke-Test lädt die Erweiterung in Chrome for Testing (das Marken-Chrome ignoriert `--load-extension`), öffnet
+`test/pages/index.html` und prüft Ziehen und Ablegen, Prüfansicht, Senden, Einfügen und jeden Schritt der Sendekette an
+Textarea, Contenteditable, Formularfeld, separatem Senden-Knopf, verschachteltem iframe und neu gerendertem Feld. Er setzt
+ein fertig gefiltertes Ergebnis ein, statt das Modell auszuführen, und braucht daher kein Netz.
 
-Manual test texts for the model (DE/EN): [test/pages/texts.md](test/pages/texts.md).
-Manual site checklist (spec §8): chatgpt.com, claude.ai, gemini.google.com, Gmail new mail, `test/pages/`.
+Manuelle Testtexte für das Modell (DE/EN): [test/pages/texts.md](test/pages/texts.md).
+Manuelle Website-Checkliste (Spezifikation §8): chatgpt.com, claude.ai, gemini.google.com, Gmail (neue Mail), `test/pages/`.
 
-## Layout
+## Aufbau
 
 ```
 manifest.json
 src/
-  content/      drag, target, insert, send chain (content script, all frames)
-  glass/        glass.html + UI (iframe, extension origin)
-  offscreen/    engine: model load, inference, offsets, span decoding
-  background/   service worker: messaging, tag map, chrome.debugger
-  shared/       message types, config, label map, tagger
-test/pages/     local test pages + test texts
-test/unit/      node:test unit tests
-test/e2e/       Playwright smoke test
+  content/      Ziehen, Ziel, Einfügen, Sendekette (Content-Script, alle Frames)
+  glass/        glass.html + Oberfläche (iframe, Herkunft der Erweiterung)
+  offscreen/    Engine: Modell laden, Inferenz, Offsets, Span-Dekodierung
+  background/   Service Worker: Nachrichten, Kennungstabelle, chrome.debugger
+  shared/       Nachrichtentypen, Konfiguration, Label-Tabelle, Kennungen, Info-/Hilfetexte
+test/pages/     lokale Testseiten + Testtexte
+test/unit/      node:test Unit-Tests
+test/e2e/       Playwright-Smoke-Test
 ```
+
+Quelltext-Bezeichner und Code-Kommentare sind auf Englisch (üblich im Code); alle sichtbaren Texte und die Dokumentation
+sind auf Deutsch.
+
+Erstellt mit Unterstützung von Opus 5.5.

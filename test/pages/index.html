@@ -1,8 +1,8 @@
 <!doctype html>
-<html lang="en">
+<html lang="de">
 <head>
 <meta charset="utf-8">
-<title>Glasscheibe test page</title>
+<title>Panzerglass Filter Testseite</title>
 <style>
   body { font: 15px/1.5 system-ui, sans-serif; max-width: 860px; margin: 32px auto; padding: 0 16px; background: #f4f5f7; color: #1d232b; }
   section { background: #fff; border-radius: 12px; padding: 16px 18px; margin: 16px 0; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
@@ -17,47 +17,47 @@
 </style>
 </head>
 <body>
-<h1>Glasscheibe — local test page</h1>
-<p>Each field "sends" its content to the log below in a different way, so every step of the send chain (spec §6.4) can be exercised.</p>
+<h1>Panzerglass Filter: lokale Testseite</h1>
+<p>Jedes Feld „sendet“ seinen Inhalt auf andere Weise in das Protokoll unten, damit jeder Schritt der Sendekette (Spezifikation §6.4) geprüft werden kann.</p>
 
 <section>
-  <h2>1. Chat textarea, trusted Enter only</h2>
-  <p class="note">Ignores synthetic key events (<code>isTrusted === false</code>), like many real chat apps. Expected: step 2 (chrome.debugger Enter).</p>
+  <h2>1. Chat-Textarea, nur echtes Enter</h2>
+  <p class="note">Ignoriert synthetische Tastenereignisse (<code>isTrusted === false</code>) wie viele echte Chat-Apps. Erwartet: Schritt 2 (Enter über chrome.debugger).</p>
   <textarea id="chat" data-kind="trusted-enter"></textarea>
 </section>
 
 <section>
-  <h2>2. Contenteditable editor, any Enter</h2>
-  <p class="note">Handles paste itself and accepts synthetic Enter. Expected: step 1 (synthetic Enter).</p>
+  <h2>2. Contenteditable-Editor, jedes Enter</h2>
+  <p class="note">Verarbeitet Einfügen selbst und akzeptiert synthetisches Enter. Erwartet: Schritt 1 (synthetisches Enter).</p>
   <div id="ce" class="ce" contenteditable="true" data-kind="any-enter"></div>
 </section>
 
 <section>
-  <h2>3. Input in a form with submit button</h2>
-  <p class="note">Enter is not handled by script; the form submits. Expected: step 2 (trusted Enter triggers implicit submit).</p>
-  <form id="form"><div class="row"><input type="text" id="forminput" name="q"><button type="submit">Submit</button></div></form>
+  <h2>3. Eingabefeld in einem Formular mit Absende-Knopf</h2>
+  <p class="note">Enter wird nicht per Skript behandelt; das Formular sendet. Erwartet: Schritt 2 (echtes Enter löst implizites Absenden aus).</p>
+  <form id="form"><div class="row"><input type="text" id="forminput" name="q"><button type="submit">Absenden</button></div></form>
 </section>
 
 <section>
-  <h2>4. Textarea with a separate "Send" button</h2>
-  <p class="note">Enter only adds a newline; sending needs the button. Expected: step 3 (click Send).</p>
-  <div class="row"><textarea id="btnarea"></textarea><button id="sendbtn" aria-label="Send message" type="button">➤</button></div>
+  <h2>4. Textarea mit separatem „Senden“-Knopf</h2>
+  <p class="note">Enter fügt nur eine neue Zeile ein; zum Senden braucht es den Knopf. Erwartet: Schritt 3 (Klick auf Senden).</p>
+  <div class="row"><textarea id="btnarea"></textarea><button id="sendbtn" aria-label="Nachricht senden" type="button">➤</button></div>
 </section>
 
 <section>
-  <h2>5. Field inside an iframe</h2>
-  <p class="note">Tests <code>all_frames</code> + drop delegation into nested frames.</p>
+  <h2>5. Feld in einem iframe</h2>
+  <p class="note">Prüft <code>all_frames</code> und die Weitergabe des Ablegens an verschachtelte Frames.</p>
   <iframe src="frame.html" title="nested"></iframe>
 </section>
 
 <section>
-  <h2>6. Field that is re-rendered</h2>
-  <p class="note">Drop on it, then click "re-render" before sending. Expected: "target lost — drag again".</p>
+  <h2>6. Feld, das neu gerendert wird</h2>
+  <p class="note">Darauf ablegen, dann vor dem Senden auf „neu rendern“ klicken. Erwartet: „Ziel verloren: erneut ziehen“.</p>
   <div id="rr"><textarea id="rrarea"></textarea></div>
-  <button id="rerender" type="button">re-render</button>
+  <button id="rerender" type="button">neu rendern</button>
 </section>
 
-<h2>Log</h2>
+<h2>Protokoll</h2>
 <div id="log"></div>
 
 <script src="test.js"></script>

@@ -122,3 +122,16 @@ test('tagger: overlapping spans are dropped, replacement keeps offsets right', (
   assert.equal(r.cleaned, '[PERSON_1], [LOCATION_1]');
   assert.equal(r.spans.length, 2);
 });
+
+test('tagger: allowed values (exceptions) stay readable and get no tag', () => {
+  const map: TagMap = { byKey: {}, counters: {} };
+  const t = 'Bitte an Marko Petrović, marko@beispiel.de schicken.';
+  const r = applyTags(t, [
+    { start: 9, end: 23, label: 'PERSON_NAME', score: 0.9 },
+    { start: 25, end: 42, label: 'EMAIL', score: 0.99 },
+  ], map, new Set([normalizeValue('MARKO  petrović')]));
+  assert.equal(r.cleaned, 'Bitte an Marko Petrović, [EMAIL_1] schicken.');
+  assert.equal(r.spans[0].allowed, true);
+  assert.equal(r.spans[0].tag, '');
+  assert.equal(r.spans[1].tag, '[EMAIL_1]');
+});

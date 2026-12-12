@@ -4,7 +4,8 @@
 
 import type { ToBackground, ToOffscreen, ToContent, ProcessResponse, AnalyzeResponse, ErrorResponse, DeliverResponse } from '../shared/messages.ts';
 import type { EngineStatus, ProcessResult, TagMap } from '../shared/types.ts';
-import { applyTags } from '../shared/tagger.ts';
+import { applyTags, normalizeValue } from '../shared/tagger.ts';
+import { EXCEPTIONS_KEY, ENABLED_KEY } from '../shared/config.ts';
 import { SEND_CHAIN, CHILD_CLAIM_TIMEOUT_MS } from '../shared/config.ts';
 
 // chrome.storage.session: in memory only, never written to disk, cleared when the browser closes.
@@ -76,14 +77,17 @@ function serial<T>(fn: () => Promise<T>): Promise<T> {
   return p;
 }
 
-async function process(tabId: number, text: string): Promise<ProcessResponse> {
+async function process(tabId: number, text: string, allowOnce: string[] = []): Promise<ProcessResponse> {
   const t0 = Date.now();
   const res = await toOffscreen<AnalyzeResponse | ErrorResponse>({ target: 'offscreen', type: 'analyze', text });
   if (!res?.ok) return { ok: false, error: res?.error ?? 'engine unavailable' };
   return serial(async () => {
     const { tagMap } = (await S.get('tagMap')) as { tagMap?: TagMap };
     const map: TagMap = tagMap ?? { byKey: {}, counters: {} };
-    const { cleaned, spans } = applyTags(text, res.spans, map);
+    // exceptions ("immer erlauben") live in chrome.storage.local, chosen by the user; plus "Nur dieses Mal" values
+    const stored = ((await chrome.storage.local.get(EXCEPTIONS_KEY))[EXCEPTIONS_KEY] as string[] | undefined) ?? [];
+    const allowed = new Set([...stored, ...allowOnce].map(normalizeValue));
+    const { cleaned, spans } = applyTags(text, res.spans, map, allowed);
     const result: ProcessResult = { id: crypto.randomUUID(), original: text, cleaned, spans, ms: Date.now() - t0 };
     await S.set({ tagMap: map, [pendingKey(tabId)]: { id: result.id, cleaned } satisfies Pending });
     return { ok: true, result } as const;
@@ -109,6 +113,32 @@ async function deliver(tabId: number, resultId: string): Promise<DeliverResponse
     // frame navigated away / content script gone
     return { ok: false, reason: 'target-lost' };
   }
+}
+
+// ---------- Große Änderung 1: staged text in the field ----------
+async function stage(tabId: number, resultId: string): Promise<boolean> {
+  const store = await S.get([pendingKey(tabId), targetKey(tabId)]);
+  const pending = store[pendingKey(tabId)] as Pending | undefined;
+  const target = store[targetKey(tabId)] as TargetRef | undefined;
+  if (!pending || pending.id !== resultId || !target) return false;
+  const msg: ToContent = { target: 'content', type: 'stage', text: pending.cleaned };
+  try {
+    return !!(await chrome.tabs.sendMessage(tabId, msg, { frameId: target.frameId }));
+  } catch {
+    return false;
+  }
+}
+async function unstage(tabId: number): Promise<boolean> {
+  const target = (await S.get(targetKey(tabId)))[targetKey(tabId)] as TargetRef | undefined;
+  if (!target) return true;
+  const msg: ToContent = { target: 'content', type: 'unstage' };
+  try { return !!(await chrome.tabs.sendMessage(tabId, msg, { frameId: target.frameId })); } catch { return false; }
+}
+async function stagedSent(tabId: number, frameId: number) {
+  const target = (await S.get(targetKey(tabId)))[targetKey(tabId)] as TargetRef | undefined;
+  if (!target || target.frameId !== frameId) return;
+  await S.remove(pendingKey(tabId));
+  chrome.runtime.sendMessage({ target: 'glass', type: 'staged-sent', tabId }).catch(() => {});
 }
 
 // ---------- chrome.debugger (trusted input), attached only for the moment of use ----------
@@ -151,10 +181,21 @@ chrome.runtime.onMessage.addListener((msg: ToBackground, sender, sendResponse) =
       return reply(toOffscreen<EngineStatus>({ target: 'offscreen', type: 'status' }));
     case 'process':
       if (tabId == null || !isGlass(sender)) return false;
-      return reply(process(tabId, msg.text));
+      return reply(process(tabId, msg.text, Array.isArray(msg.allowOnce) ? msg.allowOnce.slice(0, 200) : []));
     case 'send':
       if (tabId == null || !isGlass(sender)) return false;
       return reply(deliver(tabId, msg.resultId));
+
+    case 'stage':
+      if (tabId == null || !isGlass(sender)) return false;
+      return reply(stage(tabId, msg.resultId));
+    case 'unstage':
+      if (tabId == null || !isGlass(sender)) return false;
+      return reply(unstage(tabId));
+    case 'staged-sent':
+      if (tabId == null || isGlass(sender)) return false;
+      void stagedSent(tabId, sender.frameId ?? 0);
+      return false;
 
     case 'register-target':
       if (tabId == null) return false;
@@ -201,6 +242,26 @@ async function registerTarget(tabId: number, frameId: number) {
 function isGlass(sender: chrome.runtime.MessageSender): boolean {
   return !!sender.url && sender.url.startsWith(chrome.runtime.getURL('glass/glass.html'));
 }
+
+// ---------- toolbar icon: click switches the extension on/off ----------
+const iconSet = (on: boolean) => Object.fromEntries([16, 32, 48].map((n) => [n, `/icons/${on ? 'on' : 'off'}-${n}.png`]));
+async function showEnabled(on: boolean) {
+  await chrome.action.setIcon({ path: iconSet(on) });
+  await chrome.action.setBadgeText({ text: on ? '' : 'AUS' });
+  await chrome.action.setBadgeBackgroundColor({ color: '#6f7777' });
+  await chrome.action.setTitle({ title: on ? 'Panzerglass Filter: ein (Klick = aus)' : 'Panzerglass Filter: aus (Klick = ein)' });
+}
+async function isEnabled() {
+  return ((await chrome.storage.local.get(ENABLED_KEY))[ENABLED_KEY] as boolean | undefined) !== false;
+}
+chrome.action.onClicked.addListener(async () => {
+  const on = !(await isEnabled());
+  await chrome.storage.local.set({ [ENABLED_KEY]: on }); // content scripts react to the change
+  await showEnabled(on);
+});
+chrome.runtime.onStartup.addListener(() => { void isEnabled().then(showEnabled); });
+chrome.runtime.onInstalled.addListener(() => { void isEnabled().then(showEnabled); });
+void isEnabled().then(showEnabled);
 
 chrome.tabs.onRemoved.addListener((tabId) => {
   S.remove([pendingKey(tabId), targetKey(tabId), `ui:${tabId}`]).catch(() => {});

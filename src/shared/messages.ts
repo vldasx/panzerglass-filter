@@ -8,8 +8,14 @@ import type { SendStep } from './config.ts';
 export type ToBackground =
   | { target: 'background'; type: 'engine-warmup' }
   | { target: 'background'; type: 'engine-status' }
-  | { target: 'background'; type: 'process'; text: string }
+  /** allowOnce: values the user allowed for this message only ("Nur dieses Mal") */
+  | { target: 'background'; type: 'process'; text: string; allowOnce?: string[] }
   | { target: 'background'; type: 'send'; resultId: string }
+  // Große Änderung 1: put the cleaned text of a result into the target field without sending / take it out again
+  | { target: 'background'; type: 'stage'; resultId: string }
+  | { target: 'background'; type: 'unstage' }
+  // content script: the staged text left the field (the site sent it)
+  | { target: 'background'; type: 'staged-sent' }
   | { target: 'background'; type: 'tab-id' }
   // content script (top frame) registers its own target / waits for a nested frame
   | { target: 'background'; type: 'register-target' }
@@ -27,12 +33,17 @@ export type ToOffscreen =
   | { target: 'offscreen'; type: 'connect' };
 
 /** offscreen -> glass pages (broadcast) */
-export type ToGlass = { target: 'glass'; type: 'engine-progress'; status: EngineStatus };
+export type ToGlass =
+  | { target: 'glass'; type: 'engine-progress'; status: EngineStatus }
+  /** the staged text was sent by the site (carries no text) */
+  | { target: 'glass'; type: 'staged-sent'; tabId: number };
 
 /** service worker -> content script (frame that owns the target) */
 export type ToContent =
   | { target: 'content'; type: 'deliver'; text: string; chain: SendStep[] }
-  | { target: 'content'; type: 'release-target' };
+  | { target: 'content'; type: 'release-target' }
+  | { target: 'content'; type: 'stage'; text: string }
+  | { target: 'content'; type: 'unstage' };
 
 export interface AnalyzeResponse { ok: true; spans: RawSpan[]; ms: number }
 export interface ErrorResponse { ok: false; error: string }
@@ -45,14 +56,23 @@ export type DeliverResponse =
 
 /** glass iframe <-> parent content script, over window.postMessage. Never carries user text. */
 export type GlassToParent =
-  | { gs: 1; type: 'drag-start'; x: number; y: number }
-  | { gs: 1; type: 'drag-move'; x: number; y: number }
-  | { gs: 1; type: 'drag-end'; x: number; y: number }
+  | { gs: 1; type: 'drag-start'; x: number; y: number; sx: number; sy: number }
+  | { gs: 1; type: 'drag-move'; x: number; y: number; sx: number; sy: number }
+  | { gs: 1; type: 'drag-end'; x: number; y: number; sx: number; sy: number }
   | { gs: 1; type: 'collapse' }
   /** panel rectangle (iframe = viewport coords) so the parent can blur the page behind it */
   | { gs: 1; type: 'panel-rect'; x: number; y: number; w: number; h: number }
+  /** "i"/"?" bubble opened or closed on the idle tile: the parent makes room for it */
+  | { gs: 1; type: 'tip'; open: boolean }
+  /** Große Änderung 1: lift the pane above the target field (on) or back to the full overlay (off) */
+  | { gs: 1; type: 'stage'; on: boolean }
+
   | { gs: 1; type: 'ready' };
 
 export type ParentToGlass =
   | { gs: 1; type: 'drop-result'; found: boolean }
-  | { gs: 1; type: 'collapsed' };
+  | { gs: 1; type: 'collapsed' }
+  /** bubble next to the small pane: the iframe covers the viewport, the tile is drawn at x/y */
+  | { gs: 1; type: 'tip-layout'; x: number; y: number }
+  /** extension switched off with the toolbar icon: close without sending */
+  | { gs: 1; type: 'force-close' };

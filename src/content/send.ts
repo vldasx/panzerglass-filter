@@ -60,7 +60,7 @@ export function findSendButton(el: Editable): HTMLElement | null {
   return null;
 }
 
-async function insert(el: Editable, text: string): Promise<boolean> {
+export async function insert(el: Editable, text: string): Promise<boolean> {
   if (await insertDom(el, text)) return true;
   // fallback: trusted Input.insertText via chrome.debugger (the SW types its own copy of the cleaned text)
   selectAll(el);
@@ -103,12 +103,12 @@ export async function deliver(el: Editable | null, text: string, chain: SendStep
       continue;
     }
     if (await waitForSent(el, text)) {
-      if (__DEV__) console.debug(`[Glasscheibe] sent via step ${i + 1} (${step}) on ${location.hostname}`);
+      if (__DEV__) console.debug(`[Panzerglass] sent via step ${i + 1} (${step}) on ${location.hostname}`);
       return { ok: true, step: i + 1, stepName: step };
     }
     // a trusted Enter in a plain textarea adds a newline instead of sending; undo it before the next step
     if (step === 'cdp-enter' && (isTextControl(el) ? el.value !== text : !fieldMatches(el, text))) await insertDom(el, text);
   }
-  if (__DEV__) console.debug(`[Glasscheibe] no send step worked on ${location.hostname}`);
+  if (__DEV__) console.debug(`[Panzerglass] no send step worked on ${location.hostname}`);
   return { ok: false, reason: 'not-sent' };
 }
