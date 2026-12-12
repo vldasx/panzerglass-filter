@@ -52,16 +52,15 @@ html, body { margin: 0; height: 100%; background: transparent; overflow: hidden;
   transform: rotate(45deg); box-shadow: 2px -2px 0 0 rgba(120,196,178,.35); }
 
 /* ---------- tile (IDLE / TARGETING) ---------- */
-/* the tile sits bottom left; same rule works for the idle iframe (tile-sized) and the bigger "tip" iframe */
-.tile { position: fixed; left: 0; bottom: 0; width: var(--tile); height: var(--tile);
+/* the iframe is tile-sized when idle; with a bubble open it covers the viewport and the tile gets inline left/top */
+.tile { position: fixed; right: 0; bottom: 0; width: var(--tile); height: var(--tile);
   cursor: grab; user-select: none; touch-action: none; }
-/* grip: move the small pane up/down along the left edge */
-.grip { all: unset; position: absolute; left: 8px; top: 8px; width: 26px; height: 22px; cursor: ns-resize; z-index: 2;
-  display: flex; flex-direction: column; justify-content: center; gap: 3px; padding: 0 5px; box-sizing: border-box; }
-.grip span { display: block; height: 2px; background: rgba(255,255,255,.9); box-shadow: 0 1px 1px rgba(0,50,55,.45); }
-.grip:hover span { background: #fff; }
-.grip:focus-visible { outline: 2px solid rgba(255,255,255,.9); }
-.tile.at-top { top: 0; bottom: auto; }
+/* ✕ on the small pane: switch the extension off */
+.tile-off { all: unset; position: absolute; left: 6px; top: 4px; width: 30px; height: 30px; z-index: 2; cursor: pointer;
+  display: flex; align-items: center; justify-content: center; font: 500 20px/1 system-ui, sans-serif; color: rgba(255,255,255,.92);
+  text-shadow: 0 0 1px rgba(255,255,255,.95), 0 1px 2px rgba(0,50,55,.55); }
+.tile-off:hover { color: #fff; text-shadow: 0 0 1px #fff, 0 0 8px rgba(255,255,255,.9), 0 1px 2px rgba(0,50,55,.6); }
+.tile-off:focus-visible { outline: 2px solid rgba(255,255,255,.9); outline-offset: -4px; }
 .tile-text { position: absolute; left: 12px; right: 10px; bottom: 11px; display: flex; flex-direction: column; gap: 0; z-index: 1; }
 .tile:active, body.targeting .tile { cursor: grabbing; }
 .tile-name { font-weight: 800; font-size: 15px; line-height: 1.1; letter-spacing: .01em; color: #0f2a2c; }
@@ -72,7 +71,7 @@ body:not(.idle):not(.targeting) .tile { display: none; }
 body.idle .panel, body.targeting .panel { display: none; }
 
 /* ---------- panel (EDITING / REVIEW / SENDING) ---------- */
-.panel { position: fixed; left: 50%; top: 50%; width: min(820px, calc(100vw - 48px)); height: min(640px, calc(100vh - 48px));
+.panel { position: fixed; left: 50%; top: 50%; width: min(860px, calc(100vw - 48px)); height: calc(100vh - 16px);
   transform: translate(calc(-50% + var(--dx, 0px)), calc(-50% + var(--dy, 0px)));
   display: flex; flex-direction: column; animation: grow .18s ease-out; }
 @keyframes grow { from { opacity: 0; transform: translate(calc(-50% + var(--dx, 0px)), calc(-50% + var(--dy, 0px))) scale(.96); } }
@@ -89,12 +88,12 @@ body.idle .panel, body.targeting .panel { display: none; }
 .icon { border: 0; background: rgba(255,255,255,.35); width: 26px; height: 26px; border-radius: 50%; font-size: 17px; line-height: 1; cursor: pointer; color: var(--text); }
 .icon:hover { background: rgba(255,255,255,.6); }
 
-.scroll { flex: 1; overflow: auto; padding: 4px 62px 8px 22px; position: relative; z-index: 1; display: flex; flex-direction: column; }
-.history { list-style: none; margin: 0 0 8px; padding: 0; display: flex; flex-direction: column; gap: 8px; margin-top: auto; }
+.scroll { flex: 1; min-height: 0; overflow: hidden; padding: 4px 62px 8px 22px; position: relative; z-index: 1; display: flex; flex-direction: column; }
+.history { list-style: none; margin: 0 0 8px; padding: 0; display: flex; flex-direction: column; gap: 8px; flex: 0 1 auto; max-height: 38%; overflow: auto; }
 .history li { white-space: pre-wrap; word-break: break-word; padding: 8px 12px; background: rgba(255,255,255,.22); opacity: .8; font-size: 14px; }
 .history li .meta { display: block; font-size: 11px; color: var(--muted); margin-top: 4px; }
 
-.current { position: relative; min-height: 140px; display: flex; }
+.current { position: relative; min-height: 140px; display: flex; flex: 1 1 auto; }
 .input, .review { flex: 1; width: 100%; min-height: 140px; padding: 12px 14px; border-radius: 0; font: inherit; color: var(--text);
   background: rgba(255,255,255,.26); border: 1.5px dashed rgba(255,255,255,.85); outline: none; resize: none; }
 .input:focus { border-style: solid; border-color: rgba(255,255,255,.9); background: rgba(255,255,255,.34); }
@@ -122,6 +121,7 @@ span.tag { color: var(--tag); background: var(--tag-bg); border-radius: 0; paddi
 body.lifted .panel { left: 0; top: 0; width: 100%; height: 100%; transform: none; animation: none; }
 body.lifted .engraving { font-size: clamp(40px, 8vw, 90px); }
 body.lifted .handle { cursor: default; }
+body.lifted .history { display: none; }
 .review[contenteditable="true"] { line-height: 1.9; }
 
 /* replacement chips: struck original + red ✕ (allow for the LLM) + green tag */

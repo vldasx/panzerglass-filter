@@ -66,16 +66,13 @@ export type GlassToParent =
   | { gs: 1; type: 'tip'; open: boolean }
   /** Große Änderung 1: lift the pane above the target field (on) or back to the full overlay (off) */
   | { gs: 1; type: 'stage'; on: boolean }
-  /** grip on the small pane: move it up/down along the left edge (iframe coordinates) */
-  | { gs: 1; type: 'grip-start'; y: number }
-  | { gs: 1; type: 'grip-move'; y: number }
-  | { gs: 1; type: 'grip-end'; y: number }
+
   | { gs: 1; type: 'ready' };
 
 export type ParentToGlass =
   | { gs: 1; type: 'drop-result'; found: boolean }
   | { gs: 1; type: 'collapsed' }
-  /** bubble next to the small pane: the pane sits at the top of the bigger iframe instead of the bottom */
-  | { gs: 1; type: 'tip-layout'; tileTop: boolean }
+  /** bubble next to the small pane: the iframe covers the viewport, the tile is drawn at x/y */
+  | { gs: 1; type: 'tip-layout'; x: number; y: number }
   /** extension switched off with the toolbar icon: close without sending */
   | { gs: 1; type: 'force-close' };

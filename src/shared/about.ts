@@ -18,10 +18,10 @@ export const ABOUT = {
 };
 
 export const HELP = [
-  'Die kleine Scheibe auf ein Eingabefeld ziehen (Griff ≡ oben links = Scheibe am Rand verschieben).',
+  'Die kleine Scheibe auf ein Eingabefeld ziehen. Woanders abgelegt, bleibt sie dort liegen.',
   'Text tippen oder einfügen. Enter = filtern, Umschalt+Enter = neue Zeile.',
-  'Der gefilterte Text steht sofort im Feld der Website: dort ganz normal senden.',
+  'Nach Enter rückt die Scheibe nach oben, der gefilterte Text steht im Feld der Website: dort ganz normal senden.',
   'Roter Kreis neben einem ersetzten Wort = dieses Wort für das LLM freigeben.',
   'Klick in den Text der Scheibe = weiter bearbeiten, Enter = neu filtern.',
-  'Esc schließt die Scheibe, ohne zu senden. Symbol in der Chrome-Leiste = ein/aus.',
+  'Esc schließt die Scheibe, ohne zu senden. ✕ auf der kleinen Scheibe = aus, Symbol in der Chrome-Leiste = wieder ein.',
 ];

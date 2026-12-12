@@ -31,8 +31,8 @@ export const EXCEPTIONS_KEY = 'exceptions';
 
 /** chrome.storage.local key: extension switched on/off with the toolbar icon (default on). */
 export const ENABLED_KEY = 'enabled';
-/** chrome.storage.local key: vertical position (px from the top) of the small pane at the left edge, set by the user. */
-export const TILE_Y_KEY = 'tileY';
+/** chrome.storage.local key: where the user left the small pane ({x, y}, px from the top left). */
+export const TILE_POS_KEY = 'tilePos';
 
 /** Polling interval while the staged text waits in the site's field. */
 export const STAGE_POLL_MS = 250;

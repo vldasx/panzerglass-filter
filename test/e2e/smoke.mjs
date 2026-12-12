@@ -59,8 +59,8 @@ async function dragTo(selector, frameSelector) {
   });
   if (!tileBox) throw new Error('no host');
   const vp = page.viewportSize();
-  // 132px square tile, 24px from the bottom left corner (grab it left of the i/? rail)
-  const start = { x: 24 + 40, y: vp.height - 24 - 30 };
+  // 132px square tile, 24px from the bottom right corner (grab it away from the ✕ and the i/? rail)
+  const start = { x: vp.width - 24 - 90, y: vp.height - 24 - 40 };
   let target;
   if (frameSelector) {
     await page.locator(frameSelector).scrollIntoViewIfNeeded();
@@ -147,14 +147,16 @@ await glass().locator('#review').press('Escape');
 await page.waitForTimeout(300);
 check('Esc collapses to idle', (await glass().evaluate(() => document.body.classList[0])) === 'idle');
 
-// target re-rendered while the text waits in it: the site removed the field, the pane closes
+// target lost
 await freshPage();
 await seed(original, cleaned, spans);
 await dragTo('#rrarea');
 await page.evaluate(() => document.getElementById('rerender').click());
-await page.waitForTimeout(800);
-const rrState = await glass().evaluate(() => document.body.classList[0]);
-check('re-rendered field → pane closes', rrState === 'idle', rrState);
+await glass().evaluate(() => { document.getElementById('loader').hidden = true; });
+await glass().evaluate(() => document.getElementById('send').click());
+await page.waitForTimeout(1200);
+const lostHint = await glass().evaluate(() => document.getElementById('tileHint').textContent);
+check('re-rendered field → target lost', lostHint.includes('Ziel verloren'), lostHint);
 check('history kept in session', (await glass().evaluate(() => document.querySelectorAll('#history li').length)) >= 0);
 
 // Große Änderung 1: cleaned text waits in the site's field, pane lifted above it
@@ -192,7 +194,7 @@ async function stagedSetup(selector) {
   await page.waitForTimeout(500);
   const v = await page.evaluate(() => ({ value: document.getElementById('chat').value, mode: document.querySelector('panzerglass-root').dataset.mode }));
   const state = await glass().evaluate(() => document.body.classList[0]);
-  check('staged: click on text → field emptied, edit in processed text', v.value === '' && v.mode === 'staged' && state === 'review', JSON.stringify({ ...v, state }));
+  check('staged: click on text → field emptied, big pane again, edit in processed text', v.value === '' && v.mode === 'open' && state === 'review', JSON.stringify({ ...v, state }));
   const chips = await glass().evaluate(() => [...document.querySelectorAll('#review .chip')].map((c) => c.dataset.orig).join('|'));
   check('staged: processed text stays visible while editing', chips === 'Anna Müller|Berlin', chips);
 }
@@ -217,31 +219,33 @@ async function stagedSetup(selector) {
   check('Abbrechen closes the window, text stays in the field', after.hidden && after.state.startsWith('staged') && v === cleaned, JSON.stringify({ ...after, v }));
 }
 
-// grip: the small pane moves up along the left edge and remembers it
+// the small pane can be dropped anywhere that is not a field, stays there and is remembered
 {
   await freshPage();
   const vp = page.viewportSize();
-  const g0 = { x: 24 + 20, y: vp.height - 24 - 132 + 18 };
-  await page.mouse.move(g0.x, g0.y);
+  const iframeBox = () => page.evaluate(() => { const r = document.querySelector('panzerglass-root').shadowRoot.querySelector('iframe').getBoundingClientRect(); return { x: r.left, y: r.top }; });
+  const s0 = { x: vp.width - 24 - 90, y: vp.height - 24 - 40 };
+  await page.mouse.move(s0.x, s0.y);
   await page.mouse.down();
-  for (let i = 1; i <= 10; i++) await page.mouse.move(g0.x, g0.y - 30 * i);
+  for (let i = 1; i <= 10; i++) await page.mouse.move(s0.x - 50 * i, s0.y - 25 * i); // ends over empty page area
   await page.mouse.up();
-  await page.waitForTimeout(300);
-  const top = await page.evaluate(() => document.querySelector('panzerglass-root').shadowRoot.querySelector('iframe').getBoundingClientRect().top);
-  const saved = await sw.evaluate(() => chrome.storage.local.get('tileY').then((o) => o.tileY));
-  check('grip moves the small pane up and saves it', Math.abs(top - (vp.height - 24 - 132 - 300)) < 6 && Math.abs(saved - top) < 2, JSON.stringify({ top, saved }));
+  await page.waitForTimeout(600);
+  const at = await iframeBox();
+  const saved = await sw.evaluate(() => chrome.storage.local.get('tilePos').then((o) => o.tilePos));
+  check('small pane stays where it was dropped (no field there)', Math.abs(at.x - (vp.width - 24 - 132 - 500)) < 4 && Math.abs(at.y - (vp.height - 24 - 132 - 250)) < 4 && Math.abs(saved.x - at.x) < 2, JSON.stringify({ at, saved }));
   await page.reload();
   await page.waitForTimeout(800);
-  const top2 = await page.evaluate(() => document.querySelector('panzerglass-root').shadowRoot.querySelector('iframe').getBoundingClientRect().top);
-  check('small pane position survives a reload', Math.abs(top2 - top) < 2, `${top2}`);
-  // toolbar icon off/on (the click handler writes this key)
-  await sw.evaluate(() => chrome.storage.local.set({ enabled: false }));
+  const at2 = await iframeBox();
+  check('small pane position survives a reload', Math.abs(at2.x - at.x) < 2 && Math.abs(at2.y - at.y) < 2, JSON.stringify(at2));
+  // ✕ on the small pane switches the extension off; the toolbar icon switches it on again (same key)
+  await glass().locator('#tileOff').click();
   await page.waitForTimeout(300);
   const off = await page.evaluate(() => getComputedStyle(document.querySelector('panzerglass-root')).display);
+  const flag = await sw.evaluate(() => chrome.storage.local.get('enabled').then((o) => o.enabled));
   await sw.evaluate(() => chrome.storage.local.set({ enabled: true }));
   await page.waitForTimeout(300);
   const on = await page.evaluate(() => getComputedStyle(document.querySelector('panzerglass-root')).display);
-  check('toolbar switch hides and shows the pane', off === 'none' && on !== 'none', `${off} / ${on}`);
+  check('✕ on the small pane switches off, icon switches on', off === 'none' && flag === false && on !== 'none', `${off} / ${flag} / ${on}`);
 }
 
 // drop outside a field

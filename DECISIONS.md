@@ -146,10 +146,19 @@ Weichzeichnung nur unter der Scheibe.
 
 ## E14 — Kleine Scheibe verschiebbar, Ein/Aus über das Symbol
 
-- Kleine Scheibe unten links. Griff ≡ oben links verschiebt sie am linken Rand nach oben/unten; `tileY` in `chrome.storage.local`.
-  Ziehen an der übrigen Fläche bleibt „auf ein Feld ziehen“.
+- (Ersetzt durch E15.) Ursprünglich: unten links, Griff ≡ zum Verschieben am Rand.
 - Symbol in der Chrome-Leiste (Glasquadrat mit „P“). Klick schaltet `enabled` in `chrome.storage.local` um; aus = graues Symbol,
   Badge „AUS“, Scheibe auf allen Seiten ausgeblendet, offene Scheibe wird ohne Senden geschlossen.
+
+## E15 — Große Scheibe in voller Höhe, kleine Scheibe frei, ✕ zum Ausschalten
+
+- Beim Schreiben reicht die große Scheibe vom oberen bis zum unteren Rand des Fensters (bester Überblick).
+  Erst Enter legt den Text ins Feld der Website und hebt die Scheibe an (`placeStaged`: oberhalb des Feldes, die letzten 76 px
+  des Feldes mit Senden-Knopf bleiben sichtbar, mindestens 45 % der Fensterhöhe). Klick in den Text = wieder volle Höhe.
+  Beim erneuten Öffnen wird nicht automatisch ins Feld gelegt. Keine inneren Scrollleisten außer dem Verlauf.
+- Kleine Scheibe unten rechts. Frei über den ganzen Bildschirm ziehbar; ohne Eingabefeld darunter bleibt sie liegen
+  (`tilePos {x, y}` in `chrome.storage.local`, beim Ändern der Fenstergröße in den sichtbaren Bereich geklemmt).
+- Der Griff ≡ entfällt; an seiner Stelle ein ✕, das `enabled = false` setzt. Wieder ein über das Symbol in der Chrome-Leiste.
 
 ## Bekannte Einschränkungen / auf echten Websites zu prüfen
 

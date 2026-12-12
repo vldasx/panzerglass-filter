@@ -24,14 +24,16 @@ niemals Text), Source-Maps und offener Shadow-Root für Tests.
 
 ## Benutzung
 
-1. Die kleine Scheibe (unten links) auf ein Eingabefeld ziehen. Das Feld wird beim Darüberfahren umrandet.
-   Mit dem Griff ≡ oben links lässt sich die Scheibe am linken Rand nach oben/unten verschieben; die Position bleibt gespeichert.
-2. Tippen oder einfügen. **Umschalt+Enter** = neue Zeile, **Enter** = filtern.
-3. Der gefilterte Text steht sofort im Feld der Website, die Scheibe rückt darüber. Original rot durchgestrichen,
+1. Die kleine Scheibe (unten rechts) auf ein Eingabefeld ziehen. Das Feld wird beim Darüberfahren umrandet.
+   Wird sie an einer Stelle ohne Eingabefeld losgelassen, bleibt sie dort liegen (frei auf dem ganzen Bildschirm, Position gespeichert).
+   Das ✕ auf der kleinen Scheibe schaltet die Erweiterung aus; wieder ein über das Symbol in der Chrome-Leiste.
+2. Die große Scheibe reicht beim Schreiben vom oberen bis zum unteren Rand des Fensters.
+   Tippen oder einfügen. **Umschalt+Enter** = neue Zeile, **Enter** = filtern.
+3. Erst nach Enter steht der gefilterte Text im Feld der Website und die Scheibe rückt darüber, sodass Feld und Senden-Knopf sichtbar sind. Original rot durchgestrichen,
    Ersatzkennung grün. Gesendet wird mit dem Knopf/Pfeil der Website.
 4. **Roter Kreis** neben einem ersetzten Wort: „Dem LLM zeigen und zu den Ausnahmen hinzufügen?“ → *Ja, immer erlauben*
    (Ausnahme, in „i“ löschbar), *Nur dieses Mal* oder *Abbrechen*.
-5. Klick in den Text der Scheibe: Der Text verschwindet aus dem Feld der Website, man bearbeitet direkt im gefilterten Text,
+5. Klick in den Text der Scheibe: Die Scheibe wird wieder groß, der Text verschwindet aus dem Feld der Website, man bearbeitet direkt im gefilterten Text,
    **Enter** filtert neu. **Esc** schließt ohne Senden.
 6. Symbol in der Chrome-Leiste: Klick schaltet die Erweiterung aus (grau, „AUS“) und wieder ein.
 

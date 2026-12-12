@@ -3,7 +3,7 @@
 
 import type { GlassToParent, ParentToGlass, ToBackground, ToGlass, ProcessResponse, DeliverResponse } from '../shared/messages.ts';
 import type { EngineStatus, HistoryEntry, ProcessResult, TaggedSpan } from '../shared/types.ts';
-import { STAGE_IN_FIELD, EXCEPTIONS_KEY } from '../shared/config.ts';
+import { STAGE_IN_FIELD, EXCEPTIONS_KEY, ENABLED_KEY } from '../shared/config.ts';
 import { normalizeValue } from '../shared/tagger.ts';
 import { ABOUT, APP_FULL_NAME, APP_NAME, APP_SUBTITLE, APP_VERSION, HELP } from '../shared/about.ts';
 
@@ -164,13 +164,13 @@ function openPanel() {
     review.replaceChildren(renderDiff(ui.last.original, ui.last.spans, STAGE_IN_FIELD));
     setState('review');
     review.focus();
-    if (STAGE_IN_FIELD) void stageInField(ui.last.id, `${ui.last.spans.length} ${ui.last.spans.length === 1 ? 'Ersetzung' : 'Ersetzungen'}`);
+    if (STAGE_IN_FIELD) setStatus(`Enter = in das Feld der Website übernehmen · ${hintEditProcessed}`);
   } else {
     setState('editing');
     input.focus();
     input.setSelectionRange(input.value.length, input.value.length);
   }
-  scroll.scrollTop = scroll.scrollHeight;
+  historyEl.scrollTop = historyEl.scrollHeight;
   bg<EngineStatus>({ target: 'background', type: 'engine-status' }).then((s) => { if (s) { engine = s; renderEngine(); } }).catch(() => {});
 }
 
@@ -192,7 +192,7 @@ function flashTile(text: string, ms = 4000) {
 
 // ---------- IDLE / TARGETING: drag the tile ----------
 tile.addEventListener('pointerdown', (e) => {
-  if (e.button !== 0 || (e.target as HTMLElement).closest('.mark, .grip')) return;
+  if (e.button !== 0 || (e.target as HTMLElement).closest('.mark, .tile-off')) return;
   closeTip();
   // no pointer capture: the parent makes the iframe click-through while dragging, so its shield gets the pointer
   // in page coordinates (iframe coordinates shift while the iframe itself moves, which made the pane shake)
@@ -211,20 +211,13 @@ tile.addEventListener('pointerup', endDrag);
 tile.addEventListener('pointercancel', endDrag);
 // if the pointer leaves the tile the parent's shield takes over; it reports the drop via 'drop-result'
 
-// ---------- grip: move the small pane along the left edge ----------
-const grip = $('grip');
-let gripping = false;
-grip.addEventListener('pointerdown', (e) => {
-  if (e.button !== 0 || state !== 'idle') return;
+// ---------- ✕ on the small pane: switch the extension off (the toolbar icon switches it on again) ----------
+$('tileOff').addEventListener('pointerdown', (e) => e.stopPropagation());
+$('tileOff').addEventListener('click', (e) => {
   e.stopPropagation();
   closeTip();
-  gripping = true;
-  toParent({ gs: 1, type: 'grip-start', y: e.clientY });
+  void chrome.storage.local.set({ [ENABLED_KEY]: false }); // the content script hides the pane, the SW greys the icon
 });
-grip.addEventListener('pointermove', (e) => { if (gripping) toParent({ gs: 1, type: 'grip-move', y: e.clientY }); });
-const endGrip = (e: PointerEvent) => { if (!gripping) return; gripping = false; toParent({ gs: 1, type: 'grip-end', y: e.clientY }); };
-grip.addEventListener('pointerup', endGrip);
-grip.addEventListener('pointercancel', endGrip);
 
 // ---------- messages from the parent content script ----------
 window.addEventListener('message', (e) => {
@@ -237,7 +230,8 @@ window.addEventListener('message', (e) => {
   } else if (m.type === 'collapsed' && state !== 'idle' && state !== 'sending') {
     setState('idle');
   } else if (m.type === 'tip-layout') {
-    tile.classList.toggle('at-top', m.tileTop);
+    // the iframe now covers the viewport: draw the tile exactly where it sits on the page
+    Object.assign(tile.style, { left: `${m.x}px`, top: `${m.y}px`, right: 'auto', bottom: 'auto' });
     if (tipFor) placeTip(tipFor);
   } else if (m.type === 'force-close') {
     closeAllow();
@@ -349,6 +343,9 @@ const hintEditProcessed = 'Bearbeiten im gefilterten Text · Enter = neu filtern
 function startEditProcessed() {
   if (state !== 'staged') return;
   void unstage();
+  // back to the big pane (top to bottom), like while typing
+  lifted = false;
+  toParent({ gs: 1, type: 'stage', on: false });
   setState('review');
   setStatus(hintEditProcessed);
 }
@@ -373,6 +370,8 @@ if (STAGE_IN_FIELD) {
     if (e.shiftKey) { startEditProcessed(); document.execCommand('insertLineBreak'); return; }
     if (state === 'staged') return; // nothing changed, the text already waits in the field
     const text = readReview();
+    // unchanged since the last filtering: just put it into the field again
+    if (ui.last && ui.last.original === text) { void stageInField(ui.last.id, `${ui.last.spans.filter((s) => !s.allowed).length} Ersetzungen`); return; }
     void processText(text, readReview, 'review');
   });
 } else review.addEventListener('keydown', (e) => {
@@ -486,10 +485,12 @@ async function renderExceptions() {
 function placeTip(btn: HTMLElement) {
   const b = btn.getBoundingClientRect();
   const t = tip.getBoundingClientRect();
-  // on the small tile (bottom left) the bubble opens to the right of the tile; in the panel, left of the button
+  // next to the small pane: left of it if there is room, else right of it; in the panel: left of the button
   const onTile = state === 'idle';
-  tip.classList.toggle('right', onTile);
-  const left = onTile ? tile.getBoundingClientRect().right + 10 : Math.max(8, b.left - t.width - 10);
+  const tr = tile.getBoundingClientRect();
+  const toRight = onTile && tr.left - t.width - 10 < 8;
+  tip.classList.toggle('right', toRight);
+  const left = toRight ? tr.right + 10 : Math.max(8, (onTile ? tr.left : b.left) - t.width - 10);
   const top = Math.min(Math.max(8, b.top + b.height / 2 - 22), window.innerHeight - t.height - 8);
   tip.style.left = `${left}px`;
   tip.style.top = `${top}px`;
@@ -501,7 +502,7 @@ function closeTip() {
   tipFor.setAttribute('aria-expanded', 'false');
   tipFor = null;
   tip.hidden = true;
-  tile.classList.remove('at-top');
+  tile.removeAttribute('style');
   if (state === 'idle') toParent({ gs: 1, type: 'tip', open: false });
 }
 document.querySelectorAll<HTMLElement>('.mark[data-tip]').forEach((btn) => {
@@ -564,8 +565,7 @@ async function allow(always: boolean) {
     ui.allowOnce = [...(ui.allowOnce ?? []), value];
   }
   // filter again with the exception; the new result replaces the text in the site's field
-  const wasStaged = state === 'staged';
-  if (wasStaged) { void unstage(); setState('review'); }
+  if (state === 'staged') { void unstage(); setState('review'); }
   const text = readReview();
   await processText(text, readReview, 'review');
 }
