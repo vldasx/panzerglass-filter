@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Panzerglass Filter – Erweiterung im Browser einschalten</title>
+<style>
+  body { font: 15px/1.55 "Segoe UI", system-ui, sans-serif; color: #17302c; background: #eef5f3; margin: 0; }
+  main { max-width: 760px; margin: 32px auto; background: #fff; border: 1px solid #9fc9bd; padding: 28px 36px; }
+  h1 { font-size: 26px; margin: 0; letter-spacing: .5px; }
+  .sub { color: #4d6b65; margin: 0 0 20px; }
+  h2 { font-size: 18px; margin: 28px 0 8px; border-bottom: 2px solid #9fc9bd; padding-bottom: 4px; }
+  code, .path { font-family: Consolas, monospace; background: #e3efec; padding: 1px 6px; }
+  .path { display: inline-block; padding: 4px 8px; user-select: all; }
+  ol li { margin: 4px 0; }
+  .note { background: #f4f8f7; border-left: 3px solid #4f9a86; padding: 8px 12px; color: #34514b; }
+  footer { color: #6d8781; font-size: 12px; margin-top: 28px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Panzerglass Filter</h1>
+  <p class="sub">Version 2.1.0 · Miletin software</p>
+
+  <p>Der Panzerglass Dienst und das Modell sind installiert. Jetzt fehlt nur noch die Erweiterung in Ihrem Browser.
+     Solange sie nicht im Chrome Web Store steht, braucht das ein paar Klicks pro Browser.</p>
+
+  <h2>Chrome, Edge, Opera</h2>
+  <ol>
+    <li>Diese Adresse in die Adressleiste kopieren und Enter drücken:
+      <ul>
+        <li>Chrome: <span class="path">chrome://extensions</span></li>
+        <li>Edge: <span class="path">edge://extensions</span></li>
+        <li>Opera: <span class="path">opera://extensions</span></li>
+      </ul>
+    </li>
+    <li><b>Entwicklermodus</b> einschalten (Schalter oben rechts, bei Edge links unten).</li>
+    <li><b>Entpackte Erweiterung laden</b> klicken und diesen Ordner wählen:<br>
+      <span class="path">C:\Program Files\Panzerglass Filter\erweiterung\chrome</span></li>
+    <li>Fertig. Das Glas-Symbol erscheint in der Leiste (ggf. über das Puzzle-Symbol anheften).</li>
+  </ol>
+  <p class="note">War eine ältere Version (aus „Downloads“) geladen, diese bitte vorher entfernen.
+     Chrome kann beim Start einen Hinweis auf Erweiterungen im Entwicklermodus zeigen; einfach schließen.</p>
+
+  <h2>Firefox (vorläufig)</h2>
+  <ol>
+    <li>In die Adressleiste: <span class="path">about:debugging#/runtime/this-firefox</span></li>
+    <li><b>Temporäres Add-on laden …</b> klicken und diese Datei wählen:<br>
+      <span class="path">C:\Program Files\Panzerglass Filter\erweiterung\firefox\manifest.json</span></li>
+  </ol>
+  <p class="note">Ein temporäres Add-on bleibt nur bis zum Schließen von Firefox geladen. Eine dauerhafte Installation folgt
+     mit der von Mozilla signierten Version. In Firefox drückt der Panzerglass Dienst die echte Enter-Taste.</p>
+
+  <h2>Modell</h2>
+  <p>Das Modell liegt einmal für alle Browser in <span class="path">C:\Program Files\Panzerglass Filter\model</span>.
+     Fehlte bei der Installation das Internet: Startmenü → Panzerglass Filter → <b>Modell herunterladen</b>.</p>
+  <p>Ausnahmen („immer erlauben“) gelten in allen Browsern gemeinsam und liegen in
+     <span class="path">%APPDATA%\Panzerglass Filter\ausnahmen.json</span>.</p>
+
+  <footer>Panzerglass Filter · Lizenz PolyForm Strict 1.0.0 (kostenlos für nicht-kommerzielle Nutzung) ·
+    Modell: bardsai/eu-pii-anonimization-multilang-v3 (Apache-2.0) · Erstellt mit Opus 5.5</footer>
+</main>
+</body>
+</html>

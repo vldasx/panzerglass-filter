@@ -183,9 +183,49 @@ Weichzeichnung nur unter der Scheibe.
   greifen darauf zu, statt jeweils eine eigene Kopie zu laden. Zugriffsweg (Native Messaging oder lokaler Dienst) wird
   in der Installer-Phase entschieden.
 
+## E18 — Windows-Installer und Panzerglass Dienst (Version 2.1.0)
+
+Umsetzung von E17. Ein `PanzerglassFilter-Setup-2.1.0.exe` (NSIS, Deutsch, ca. 50 MB) installiert nach
+`C:\Program Files\Panzerglass Filter\`:
+
+| Ordner / Datei | Inhalt |
+|---|---|
+| `dienst\` | Panzerglass Dienst: `panzerglass-dienst.exe` (Node.js 22 für Windows, umbenannt), `main.mjs`, ONNX Runtime (nativ), koffi |
+| `model\bardsai\eu-pii-anonimization-multilang-v3\` | Modell, während der Installation von Hugging Face geladen (Fortsetzen nach Abbruch, SHA-256 aus `X-Linked-ETag`) |
+| `erweiterung\chrome\`, `erweiterung\firefox\` | dieselbe Erweiterung für Chrome/Edge/Opera bzw. Firefox |
+| `Anleitung.html` | die Klicks zum Einschalten der Erweiterung pro Browser |
+
+- **Zugriff auf das Modell: Native Messaging.** Eine Erweiterung darf keine beliebigen Dateien lesen. Der Installer meldet den Dienst als
+  Native-Messaging-Host `com.miletin.panzerglass_filter` an (Registry, 64- und 32-Bit-Ansicht): Google-Schlüssel (Chrome, Opera),
+  Edge-Schlüssel, Mozilla-Schlüssel (Firefox). Der Browser startet den Dienst selbst und spricht über eine private Pipe mit ihm;
+  kein Port, kein Netzwerk. Der Dienst lädt nie etwas aus dem Netz (`allowRemoteModels = false`).
+- **Dieselbe Engine.** `src/shared/engine-core.ts` enthält Laden + Analyse; das Offscreen-Dokument nutzt es mit WASM, der Dienst mit
+  `onnxruntime-node` (`device: 'cpu'`). Ausrichtung, Dekodierung, Fenster sind unverändert.
+- **Ablauf in der Erweiterung:** Der Service Worker fragt zuerst den Dienst (`hello`); ist er da und das Modell vorhanden, filtert der Dienst,
+  sonst das Offscreen-Dokument wie bisher (z. B. ohne Installer oder ohne Modell). Die Garantien aus E6 bleiben: Rohtext nur
+  Scheibe → Service Worker → Dienst; eingefügt wird nur die Kopie des Service Workers.
+- **Fester Erweiterungs-ID:** `key` im Manifest → ID `nngddbbjoalafdnhojhedcmbombpnemp` (nur diese darf den Dienst starten).
+  Achtung: Eine früher entpackt geladene Version hatte eine andere ID; deren Ausnahmen und Scheibenposition werden nicht übernommen.
+- **Gemeinsame Ausnahmen:** `%APPDATA%\Panzerglass Filter\ausnahmen.json` (Program Files ist für Benutzer schreibgeschützt).
+  Beim ersten Kontakt wird die Liste des Browsers mit der gemeinsamen zusammengeführt, danach gilt die gemeinsame; Änderungen
+  gehen sofort an den Dienst, vor jedem Filtern wird neu gelesen.
+- **Echtes Enter ohne `chrome.debugger` (Firefox):** Der Dienst drückt Enter über `SendInput`, aber nur, wenn das Vordergrundfenster
+  einem seiner Elternprozesse gehört (dem Browser, der ihn gestartet hat). Der Dienst tippt nie Text.
+- **Firefox:** `dist-firefox/` (gleicher Code, Hintergrundskript statt Service Worker, ohne `offscreen`/`debugger`,
+  ID `panzerglass-filter@miletin-software`). Vorläufig als temporäres Add-on; filtert nur mit installiertem Dienst.
+- **Chrome/Edge/Opera:** Ohne Web Store darf ein Installer auf einem privaten Windows-Rechner keine Erweiterung selbst einspielen;
+  daher „Entpackte Erweiterung laden“ aus `erweiterung\chrome`. Mit Web-Store-Eintrag kann der Installer sie später per Registry anbieten.
+- **Ein Dienst pro Browser:** Jeder offene Browser startet seinen eigenen Prozess, der das Modell einmal in den Speicher lädt (ca. 0,3–0,6 GB).
+- **Unsigniert:** Windows SmartScreen warnt beim ersten Start („Weitere Informationen“ → „Trotzdem ausführen“), bis ein
+  Code-Signing-Zertifikat vorhanden ist.
+- Bauen: `npm run build:installer` (Linux, braucht `nsis`, `imagemagick`). Die GitHub-Action `Windows-Installer` baut den Installer,
+  installiert ihn still auf einem Windows-Rechner (mit echtem Modell-Download), filtert einen Beispieltext über den Dienst wie ein Browser
+  und deinstalliert wieder.
+- Name: Alle Hinweise auf den früheren Projektnamen sind entfernt; Version 2.1.0.
+
 ## Bekannte Einschränkungen / auf echten Websites zu prüfen
 
-- Erster echter Modelllauf (E1).
+- Erster echter Modelllauf im Dienst unter Windows (E18): prüft die GitHub-Action.
 - Programmatischer `focus()` in einen Cross-Origin-iframe kann von Chrome ohne Nutzergeste abgelehnt werden; der Gmail-Editor ist
   heute nicht in einem iframe, braucht aber den Test aus §8.
 - Seiten mit sehr strenger CSP `frame-src` könnten das iframe der Erweiterung theoretisch blockieren; Chrome nimmt Erweiterungsressourcen normalerweise aus.

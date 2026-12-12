@@ -1,0 +1,7 @@
+{
+  "name": "com.miletin.panzerglass_filter",
+  "description": "Panzerglass Dienst (lokale Filterung, gemeinsames Modell)",
+  "path": "start-dienst.bat",
+  "type": "stdio",
+  "allowed_origins": ["chrome-extension://nngddbbjoalafdnhojhedcmbombpnemp/"]
+}

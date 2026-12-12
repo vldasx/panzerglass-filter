@@ -7,6 +7,7 @@ import type { EngineStatus, ProcessResult, TagMap } from '../shared/types.ts';
 import { applyTags, normalizeValue } from '../shared/tagger.ts';
 import { EXCEPTIONS_KEY, ENABLED_KEY } from '../shared/config.ts';
 import { SEND_CHAIN, CHILD_CLAIM_TIMEOUT_MS } from '../shared/config.ts';
+import { nativeCall, nativeEngineReady, nativeHelper, onNativeStatus } from './native.ts';
 
 // chrome.storage.session: in memory only, never written to disk, cleared when the browser closes.
 // Default access level is TRUSTED_CONTEXTS, so content scripts (and the page) cannot read it.
@@ -60,7 +61,13 @@ async function getEnginePort(): Promise<chrome.runtime.Port> {
   return p;
 }
 
+const NO_ENGINE = 'Für diesen Browser wird der Panzerglass Dienst benötigt (Windows-Installer).';
 async function toOffscreen<T>(msg: ToOffscreen): Promise<T> {
+  if (!chrome.offscreen) {
+    // Firefox: no offscreen documents; filtering needs the Windows helper
+    const status: EngineStatus = { state: 'error', progress: 0, error: NO_ENGINE };
+    return (msg.type === 'analyze' ? { ok: false, error: NO_ENGINE } : status) as T;
+  }
   const port = await getEnginePort();
   const id = ++reqSeq;
   return new Promise<T>((resolve) => {
@@ -68,6 +75,44 @@ async function toOffscreen<T>(msg: ToOffscreen): Promise<T> {
     port.postMessage({ id, msg });
   });
 }
+
+// ---------- engine: Windows helper first (shared model, native ONNX), offscreen document as fallback ----------
+onNativeStatus((status) => {
+  chrome.runtime.sendMessage({ target: 'glass', type: 'engine-progress', status }).catch(() => {});
+});
+
+async function engine<T>(msg: ToOffscreen): Promise<T> {
+  if (await nativeEngineReady()) {
+    const res = await nativeCall<T & { ok?: boolean; error?: string }>(msg.type === 'analyze' ? { type: 'analyze', text: msg.text } : { type: msg.type });
+    // model removed from the shared folder or helper stopped: use the browser engine for this request
+    const failed = !res || (res as { error?: string }).error === 'model-missing' || (res as { error?: string }).error === 'helper stopped';
+    if (!failed) return res as T;
+  }
+  return toOffscreen<T>(msg);
+}
+
+// ---------- shared exceptions: the helper keeps one list for all browsers ----------
+const EXC_SHARED_FLAG = 'exceptionsShared';
+let lastShared = '';
+async function pullExceptions(): Promise<void> {
+  const r = await nativeCall<{ ok: boolean; values: string[] | null }>({ type: 'exceptions-get' });
+  if (!r?.ok) return;
+  const local = await chrome.storage.local.get([EXCEPTIONS_KEY, EXC_SHARED_FLAG]);
+  const mine = (local[EXCEPTIONS_KEY] as string[] | undefined) ?? [];
+  // first contact of this browser: merge its own list into the shared one; afterwards the shared list wins
+  const values = r.values == null || !local[EXC_SHARED_FLAG] ? [...new Set([...(r.values ?? []), ...mine])] : r.values;
+  if (r.values == null || values.length !== r.values.length) await nativeCall({ type: 'exceptions-set', values });
+  lastShared = JSON.stringify(values);
+  if (JSON.stringify(mine) !== lastShared || !local[EXC_SHARED_FLAG]) await chrome.storage.local.set({ [EXCEPTIONS_KEY]: values, [EXC_SHARED_FLAG]: true });
+}
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area !== 'local' || !changes[EXCEPTIONS_KEY]) return;
+  const values = (changes[EXCEPTIONS_KEY].newValue as string[] | undefined) ?? [];
+  if (JSON.stringify(values) === lastShared) return; // our own pull
+  lastShared = JSON.stringify(values);
+  void nativeCall({ type: 'exceptions-set', values });
+});
+void nativeHelper().then((h) => { if (h) void pullExceptions(); });
 
 // ---------- serialize tag-map updates across tabs ----------
 let chain: Promise<unknown> = Promise.resolve();
@@ -79,7 +124,8 @@ function serial<T>(fn: () => Promise<T>): Promise<T> {
 
 async function process(tabId: number, text: string, allowOnce: string[] = []): Promise<ProcessResponse> {
   const t0 = Date.now();
-  const res = await toOffscreen<AnalyzeResponse | ErrorResponse>({ target: 'offscreen', type: 'analyze', text });
+  const res = await engine<AnalyzeResponse | ErrorResponse>({ target: 'offscreen', type: 'analyze', text });
+  if (await nativeHelper()) await pullExceptions().catch(() => {}); // another browser may have changed them
   if (!res?.ok) return { ok: false, error: res?.error ?? 'engine unavailable' };
   return serial(async () => {
     const { tagMap } = (await S.get('tagMap')) as { tagMap?: TagMap };
@@ -150,6 +196,12 @@ async function withDebugger<T>(tabId: number, fn: (t: chrome.debugger.Debuggee) 
 const cdp = (t: chrome.debugger.Debuggee, method: string, params?: object) => chrome.debugger.sendCommand(t, method, params);
 
 async function cdpEnter(tabId: number) {
+  if (!chrome.debugger) {
+    // Firefox & co.: no chrome.debugger -> the helper presses a real Enter (only into this browser's foreground window)
+    const r = await nativeCall<{ ok: boolean; reason?: string }>({ type: 'enter' });
+    if (!r?.ok) throw new Error(`enter: ${r?.reason ?? 'no helper'}`);
+    return;
+  }
   const base = { key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13 };
   await withDebugger(tabId, async (t) => {
     await cdp(t, 'Input.dispatchKeyEvent', { type: 'rawKeyDown', ...base });
@@ -159,6 +211,7 @@ async function cdpEnter(tabId: number) {
 }
 
 async function cdpInsert(tabId: number): Promise<boolean> {
+  if (!chrome.debugger) return false; // DOM insertion only
   const { [pendingKey(tabId)]: pending } = (await S.get(pendingKey(tabId))) as Record<string, Pending | undefined>;
   if (!pending) return false; // only the last cleaned result can ever be typed
   await withDebugger(tabId, (t) => cdp(t, 'Input.insertText', { text: pending.cleaned }));
@@ -176,9 +229,9 @@ chrome.runtime.onMessage.addListener((msg: ToBackground, sender, sendResponse) =
       sendResponse(tabId ?? null);
       return false;
     case 'engine-warmup':
-      return reply(toOffscreen<EngineStatus>({ target: 'offscreen', type: 'warmup' }));
+      return reply(engine<EngineStatus>({ target: 'offscreen', type: 'warmup' }));
     case 'engine-status':
-      return reply(toOffscreen<EngineStatus>({ target: 'offscreen', type: 'status' }));
+      return reply(engine<EngineStatus>({ target: 'offscreen', type: 'status' }));
     case 'process':
       if (tabId == null || !isGlass(sender)) return false;
       return reply(process(tabId, msg.text, Array.isArray(msg.allowOnce) ? msg.allowOnce.slice(0, 200) : []));

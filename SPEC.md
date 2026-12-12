@@ -1,4 +1,4 @@
-# Panzerglass Filter — Spezifikation (Version 1.2.0)
+# Panzerglass Filter — Spezifikation (Version 2.1.0)
 
 Chrome-Erweiterung, die Text anonymisiert, **bevor** er in irgendein Eingabefeld im Web gelangt (KI-Chats, E-Mail, Formulare).
 Die Version ist bewusst minimal: nur Filtern und Anzeigen der Änderungen. Originale werden nicht in die Antwort
@@ -34,7 +34,7 @@ IDLE ──ziehen──► TARGETING ──ablegen auf Feld──► EDITING ─
 
 | Zustand | Was der Nutzer sieht | Was passiert |
 |---|---|---|
-| **IDLE** | Kleine Glasscheibe (172 × 92 px) **unten rechts**, frei auf dem ganzen Bildschirm verschiebbar (bleibt liegen, wo kein Eingabefeld ist), ✕ rechts über „i“ und „?“ = Erweiterung aus. Aufschrift „Panzerglass“, darunter klein „Filter“ und „auf ein Eingabefeld ziehen“. Rechts mattweiß „i“ und „?“. Die Website funktioniert normal. | Nichts. |
+| **IDLE** | Kleine Scheibe (172 × 92 px) **unten rechts**, frei auf dem ganzen Bildschirm verschiebbar (bleibt liegen, wo kein Eingabefeld ist), ✕ rechts über „i“ und „?“ = Erweiterung aus. Aufschrift „Panzerglass“, darunter klein „Filter“ und „auf ein Eingabefeld ziehen“. Rechts mattweiß „i“ und „?“. Die Website funktioniert normal. | Nichts. |
 | **TARGETING** | Die Scheibe folgt dem Zeiger. Das Eingabefeld unter dem Zeiger bekommt einen dezenten Rahmen. | `elementFromPoint` + Suche nach einem editierbaren Element. |
 | **EDITING** | Die große Scheibe öffnet sich mittig über dem Tab. Die Website dahinter ist leicht abgedunkelt und unscharf. Auf dem Glas dezent „eingraviert“ *Panzerglass Filter*, markierter Eingabebereich. | Nutzer tippt oder fügt ein. **Umschalt+Enter** = neue Zeile, **Enter** = filtern. |
 | **REVIEW** | Text mit markierten Änderungen: Original rot durchgestrichen, daneben grüne Kennung (`[PERSON_1]`). Unten Knopf **Senden**. | Ändert der Nutzer etwas → Senden verschwindet, zurück zu EDITING, bis erneut gefiltert wird. |

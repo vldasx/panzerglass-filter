@@ -1,0 +1,53 @@
+name: Windows-Installer
+
+on:
+  push:
+    branches: ['claude/**', main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq nsis imagemagick
+      - run: npm ci
+      - run: ./installer/build.sh
+      - run: npm test
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installer
+          path: build/PanzerglassFilter-Setup-*.exe
+
+  test-windows:
+    needs: build
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: installer, path: setup }
+      - name: Silent install (downloads the real model from Hugging Face)
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem setup\*.exe | Select-Object -First 1
+          $t = Measure-Command { Start-Process -Wait -FilePath $exe.FullName -ArgumentList '/S' }
+          "install: $([int]$t.TotalSeconds) s"
+          Get-ChildItem -Recurse 'C:\Program Files\Panzerglass Filter\model' | Select-Object FullName, Length
+          foreach ($k in 'HKLM:\Software\Google\Chrome\NativeMessagingHosts\com.miletin.panzerglass_filter',
+                         'HKLM:\Software\Microsoft\Edge\NativeMessagingHosts\com.miletin.panzerglass_filter',
+                         'HKLM:\Software\Mozilla\NativeMessagingHosts\com.miletin.panzerglass_filter',
+                         'HKLM:\Software\WOW6432Node\Google\Chrome\NativeMessagingHosts\com.miletin.panzerglass_filter') {
+            $v = (Get-ItemProperty $k).'(default)'; "$k = $v"; if (-not (Test-Path $v)) { throw "missing $v" }
+          }
+      - name: Helper with the real model, started like a browser does
+        shell: pwsh
+        run: '& "C:\Program Files\Panzerglass Filter\dienst\panzerglass-dienst.exe" installer\ci\smoke-installed.mjs'
+      - name: Silent uninstall
+        shell: pwsh
+        run: |
+          Start-Process -Wait -FilePath 'C:\Program Files\Panzerglass Filter\Deinstallieren.exe' -ArgumentList '/S','_?=C:\Program Files\Panzerglass Filter'
+          if (Test-Path 'C:\Program Files\Panzerglass Filter\dienst') { throw 'still installed' }
+          if (Test-Path 'HKLM:\Software\Google\Chrome\NativeMessagingHosts\com.miletin.panzerglass_filter') { throw 'registry left' }
+          'uninstalled'

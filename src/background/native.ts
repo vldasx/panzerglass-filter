@@ -1,0 +1,72 @@
+// Connection to the Windows helper "Panzerglass Dienst" over Native Messaging (DECISIONS E18).
+// The browser starts the helper and gives us a private pipe to it: no network, no port, no other reader.
+// When the helper is not installed (or has no model), everything falls back to the offscreen engine.
+
+import { NATIVE_HOST } from '../shared/config.ts';
+import type { EngineStatus } from '../shared/types.ts';
+
+interface Hello { ok: true; version: string; model: boolean; enter: boolean }
+
+let port: chrome.runtime.Port | null = null;
+let hello: Hello | null = null;
+let probing: Promise<Hello | null> | null = null;
+let seq = 0;
+const inflight = new Map<number, (res: unknown) => void>();
+let statusListener: (s: EngineStatus) => void = () => {};
+
+export function onNativeStatus(fn: (s: EngineStatus) => void) { statusListener = fn; }
+
+function disconnect() {
+  port = null;
+  hello = null;
+  probing = null;
+  for (const [id, cb] of inflight) { cb({ ok: false, error: 'helper stopped' }); inflight.delete(id); }
+}
+
+function rawCall<T>(msg: object): Promise<T> {
+  return new Promise<T>((resolve) => {
+    if (!port) return resolve({ ok: false, error: 'helper not connected' } as T);
+    const id = ++seq;
+    inflight.set(id, resolve as (r: unknown) => void);
+    try { port.postMessage({ id, ...msg }); } catch { inflight.delete(id); resolve({ ok: false, error: 'helper not connected' } as T); }
+  });
+}
+
+/** Connects once per service-worker lifetime; null = no helper (not installed, or not allowed for this extension id). */
+export function nativeHelper(): Promise<Hello | null> {
+  if (hello) return Promise.resolve(hello);
+  if (probing) return probing;
+  if (!chrome.runtime.connectNative) return Promise.resolve(null);
+  probing = new Promise<Hello | null>((resolve) => {
+    let p: chrome.runtime.Port;
+    try { p = chrome.runtime.connectNative(NATIVE_HOST); } catch { probing = null; return resolve(null); }
+    port = p;
+    p.onMessage.addListener((m: { id?: number; res?: unknown; event?: string; status?: EngineStatus }) => {
+      if (m.id != null) { inflight.get(m.id)?.(m.res); inflight.delete(m.id); }
+      else if (m.event === 'status' && m.status) statusListener(m.status);
+    });
+    p.onDisconnect.addListener(() => {
+      void chrome.runtime.lastError; // "Specified native messaging host not found." when not installed
+      const wasProbing = !hello;
+      disconnect();
+      if (wasProbing) resolve(null);
+    });
+    const timer = setTimeout(() => { if (!hello) { try { p.disconnect(); } catch { /* gone */ } disconnect(); resolve(null); } }, 5000);
+    rawCall<Hello>({ type: 'hello' }).then((h) => {
+      clearTimeout(timer);
+      if (h && (h as { ok?: boolean }).ok) { hello = h; resolve(h); } else resolve(null);
+    });
+  });
+  return probing;
+}
+
+/** The helper can filter: installed and the model is in the shared folder. */
+export async function nativeEngineReady(): Promise<boolean> {
+  const h = await nativeHelper();
+  return !!h?.model;
+}
+
+export async function nativeCall<T>(msg: object): Promise<T | null> {
+  if (!(await nativeHelper())) return null;
+  return rawCall<T>(msg);
+}

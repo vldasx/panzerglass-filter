@@ -25,3 +25,23 @@ for (const f of ['ort-wasm-simd-threaded.asyncify.mjs', 'ort-wasm-simd-threaded.
 // Vite also emits a copy of the wasm next to the bundle (unused, we set wasmPaths); drop the duplicate
 for (const f of readdirSync(resolve(dist, 'assets'))) if (f.endsWith('.wasm')) rmSync(resolve(dist, 'assets', f));
 console.log('postbuild: manifest + ORT wasm copied');
+
+// ---------- Firefox variant: dist-firefox/ (DECISIONS E18) ----------
+// Same code; Firefox has no offscreen documents and no chrome.debugger: filtering and the real Enter
+// come from the Windows helper "Panzerglass Dienst". Background runs as an event page module.
+import { readFileSync, writeFileSync } from 'node:fs';
+const ff = resolve(root, 'dist-firefox');
+rmSync(ff, { recursive: true, force: true });
+cpSync(dist, ff, { recursive: true, filter: (src) => !src.includes(`${dist}/ort`) && !src.includes(`${dist}/offscreen`) && !src.includes("assets/offscreen-") });
+const m = JSON.parse(readFileSync(resolve(root, 'manifest.json'), 'utf8'));
+delete m.key;
+delete m.minimum_chrome_version;
+delete m.cross_origin_embedder_policy;
+delete m.cross_origin_opener_policy;
+m.permissions = m.permissions.filter((p) => p !== 'offscreen' && p !== 'debugger');
+m.background = { scripts: ['background/sw.js'], type: 'module' };
+m.content_scripts = m.content_scripts.map(({ match_origin_as_fallback, ...c }) => c);
+m.content_security_policy.extension_pages = m.content_security_policy.extension_pages.replace(/ connect-src [^;]*;/, " connect-src 'self';");
+m.browser_specific_settings = { gecko: { id: 'panzerglass-filter@miletin-software', strict_min_version: '128.0', data_collection_permissions: { required: ['none'] } } };
+writeFileSync(resolve(ff, 'manifest.json'), JSON.stringify(m, null, 2));
+console.log('postbuild: dist-firefox/ written');
