@@ -44,7 +44,7 @@ ORT=$APP/dienst/node_modules/onnxruntime-node
 mkdir -p "$ORT/bin/napi-v6/win32"
 cp -r "$NM/node_modules/onnxruntime-node/dist" "$NM/node_modules/onnxruntime-node/package.json" "$NM/node_modules/onnxruntime-node/LICENSE" "$ORT/" 2>/dev/null || true
 cp -r "$NM/node_modules/onnxruntime-node/bin/napi-v6/win32/x64" "$ORT/bin/napi-v6/win32/"
-rm -rf "$APP/dienst/node_modules/koffi/src" "$APP/dienst/node_modules/koffi/vendor" "$APP/dienst/node_modules/koffi/doc"
+rm -rf "$APP/dienst/node_modules/koffi/vendor" "$APP/dienst/node_modules/koffi/doc"
 
 # License texts (CRLF for Notepad) and icon
 { cat LICENSE; printf '\n\n----\nModell: bardsai/eu-pii-anonimization-multilang-v3, Lizenz Apache-2.0, wird bei der Installation von Hugging Face geladen.\nLaufzeit: Node.js (MIT, siehe dienst\\NODE-LICENSE.txt), ONNX Runtime (MIT), koffi (MIT).\n'; } | sed 's/$/\r/' > "$APP/LIZENZ.txt"
