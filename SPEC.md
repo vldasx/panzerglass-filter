@@ -1,4 +1,4 @@
-# Panzerglass Filter — Spezifikation (Version 1.0.2)
+# Panzerglass Filter — Spezifikation (Version 1.2.0)
 
 Chrome-Erweiterung, die Text anonymisiert, **bevor** er in irgendein Eingabefeld im Web gelangt (KI-Chats, E-Mail, Formulare).
 Die Version ist bewusst minimal: nur Filtern und Anzeigen der Änderungen. Originale werden nicht in die Antwort

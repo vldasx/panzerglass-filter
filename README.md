@@ -3,7 +3,7 @@
 Browser-Erweiterung (Chrome, Manifest V3), die Text **lokal** anonymisiert, bevor er ein Eingabefeld im Web erreicht
 (KI-Chats, E-Mail, Formulare). Ein kleines lokales Modell erkennt personenbezogene Daten; nichts verlässt den Rechner.
 
-Version 1.0.2 · Miletin software · Lizenz: [PolyForm Strict 1.0.0](LICENSE) (kostenlos für nicht-kommerzielle Nutzung)
+Version 1.2.0 · Miletin software · Lizenz: [PolyForm Strict 1.0.0](LICENSE) (kostenlos für nicht-kommerzielle Nutzung)
 
 Spezifikation: [SPEC.md](SPEC.md) · Entscheidungen: [DECISIONS.md](DECISIONS.md)
 
