@@ -176,7 +176,7 @@ Section "Modell" SecModel
     ${ElseIf} $R4 == "ERR"
       DetailPrint "Fehler: $R6"
       !insertmacro StopHelper
-      MessageBox MB_ICONEXCLAMATION|MB_OK /SD IDOK "Das Modell konnte nicht geladen werden:$\r$\n$R6$\r$\n$\r$\nPanzerglass Filter ist trotzdem installiert. Das Modell später laden:$\r$\nStartmenü → Panzerglass Filter → Modell herunterladen."
+      MessageBox MB_ICONEXCLAMATION|MB_OK "Das Modell konnte nicht geladen werden:$\r$\n$R6$\r$\n$\r$\nPanzerglass Filter ist trotzdem installiert. Das Modell später laden:$\r$\nStartmenü → Panzerglass Filter → Modell herunterladen." /SD IDOK
       ${Break}
     ${EndIf}
   ${Loop}
