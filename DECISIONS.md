@@ -160,6 +160,24 @@ Weichzeichnung nur unter der Scheibe.
   (`tilePos {x, y}` in `chrome.storage.local`, beim Ändern der Fenstergröße in den sichtbaren Bereich geklemmt).
 - Der Griff ≡ entfällt; an seiner Stelle ein ✕, das `enabled = false` setzt. Wieder ein über das Symbol in der Chrome-Leiste.
 
+## E16 — Kleine Scheibe 172 × 92 px, ✕ rechts, schnelles Ziehen
+
+- Kleine Scheibe 30 % breiter und 30 % niedriger (172 × 92 px). ✕, „i“ und „?“ stehen untereinander rechts.
+- Schnelles Ziehen: Das Glas setzt beim Drücken sofort Pointer Capture (ohne Umweg über die Seite) und meldet
+  Bildschirmkoordinaten; die Seite rechnet sie mit einem beim Start festgelegten Versatz um. Bildschirmkoordinaten
+  verschieben sich nicht mit dem iframe, daher kein Zittern. Der Schild der Seite liefert dieselben Werte als zweite Quelle.
+- Abgelegte Scheibe über einem Feld: Die Scheibe steht über dem Feld, sobald darüber mindestens 220 px Platz sind
+  (z. B. das mittige Feld bei claude.ai); darunter nur, wenn das Feld ganz oben im Fenster sitzt.
+
+## E17 — Installation (geplant): Modell und gemeinsame Dateien in einem gemeinsamen Ordner
+
+- Heute liegt das Modell im Cache Storage der Erweiterung im Chrome-Profil (pro Browser-Profil, für den Nutzer unsichtbar).
+- Der geplante Windows-Installer legt das Modell (~300 MB) in einen gemeinsamen, sichtbaren Ordner
+  (z. B. `C:\Program Files\Panzerglass Filter\`), zusammen mit den gemeinsamen Dateien, die alle Browser nutzen
+  (Modell, Tokenizer, Engine/WASM, gemeinsame Konfiguration und Ausnahmen). Die Erweiterungen der einzelnen Browser
+  greifen darauf zu, statt jeweils eine eigene Kopie zu laden. Zugriffsweg (Native Messaging oder lokaler Dienst) wird
+  in der Installer-Phase entschieden.
+
 ## Bekannte Einschränkungen / auf echten Websites zu prüfen
 
 - Erster echter Modelllauf (E1).

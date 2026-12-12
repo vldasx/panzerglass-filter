@@ -34,7 +34,7 @@ IDLE ──ziehen──► TARGETING ──ablegen auf Feld──► EDITING ─
 
 | Zustand | Was der Nutzer sieht | Was passiert |
 |---|---|---|
-| **IDLE** | Kleine quadratische Glasscheibe (132 px) **unten rechts**, frei auf dem ganzen Bildschirm verschiebbar (bleibt liegen, wo kein Eingabefeld ist), ✕ oben links = Erweiterung aus. Aufschrift „Panzerglass“, darunter klein „Filter“ und „auf ein Eingabefeld ziehen“. Rechts mattweiß „i“ und „?“. Die Website funktioniert normal. | Nichts. |
+| **IDLE** | Kleine Glasscheibe (172 × 92 px) **unten rechts**, frei auf dem ganzen Bildschirm verschiebbar (bleibt liegen, wo kein Eingabefeld ist), ✕ rechts über „i“ und „?“ = Erweiterung aus. Aufschrift „Panzerglass“, darunter klein „Filter“ und „auf ein Eingabefeld ziehen“. Rechts mattweiß „i“ und „?“. Die Website funktioniert normal. | Nichts. |
 | **TARGETING** | Die Scheibe folgt dem Zeiger. Das Eingabefeld unter dem Zeiger bekommt einen dezenten Rahmen. | `elementFromPoint` + Suche nach einem editierbaren Element. |
 | **EDITING** | Die große Scheibe öffnet sich mittig über dem Tab. Die Website dahinter ist leicht abgedunkelt und unscharf. Auf dem Glas dezent „eingraviert“ *Panzerglass Filter*, markierter Eingabebereich. | Nutzer tippt oder fügt ein. **Umschalt+Enter** = neue Zeile, **Enter** = filtern. |
 | **REVIEW** | Text mit markierten Änderungen: Original rot durchgestrichen, daneben grüne Kennung (`[PERSON_1]`). Unten Knopf **Senden**. | Ändert der Nutzer etwas → Senden verschwindet, zurück zu EDITING, bis erneut gefiltert wird. |
@@ -128,7 +128,7 @@ EDITING ──Enter──► STAGED ──Senden auf der Website (Knopf/Pfeil/En
   Körnung (SVG-Rauschen), weicher Schatten. Weichzeichnung der Website hinter dem Glas 6 px, Abdunklung 22 %.
 - Gleiches Glas, gleiche Kanten für kleine und große Scheibe.
 - „Eingraviert“ *Panzerglass* mit kleinem *Filter* darunter: groß, hell, kaum sichtbar, darf das Lesen nicht stören.
-- Kleine Scheibe: 132 × 132 px, unten rechts 24 px vom Rand, Zeiger `grab`; ✕ zum Ausschalten. Große Scheibe beim Schreiben in voller Fensterhöhe.
+- Kleine Scheibe: 172 × 92 px, unten rechts 24 px vom Rand, Zeiger `grab`; ✕ zum Ausschalten. Große Scheibe beim Schreiben in voller Fensterhöhe.
 - Rechts auf beiden Scheiben: mattweißes, „sandgestrahltes“ **i** und **?**; ein Klick öffnet eine schwebende Blase.
 - Änderungsanzeige: `<del>` rot für das Original, direkt danach `<span>` grün für die Kennung. Mauszeiger darüber zeigt Typ und Sicherheit.
 - Alle sichtbaren Texte auf Deutsch.

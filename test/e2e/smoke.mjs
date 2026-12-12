@@ -59,7 +59,7 @@ async function dragTo(selector, frameSelector) {
   });
   if (!tileBox) throw new Error('no host');
   const vp = page.viewportSize();
-  // 132px square tile, 24px from the bottom right corner (grab it away from the ✕ and the i/? rail)
+  // 172×92 px tile, 24px from the bottom right corner (grab it away from the ✕ and the i/? rail)
   const start = { x: vp.width - 24 - 90, y: vp.height - 24 - 40 };
   let target;
   if (frameSelector) {
@@ -232,7 +232,7 @@ async function stagedSetup(selector) {
   await page.waitForTimeout(600);
   const at = await iframeBox();
   const saved = await sw.evaluate(() => chrome.storage.local.get('tilePos').then((o) => o.tilePos));
-  check('small pane stays where it was dropped (no field there)', Math.abs(at.x - (vp.width - 24 - 132 - 500)) < 4 && Math.abs(at.y - (vp.height - 24 - 132 - 250)) < 4 && Math.abs(saved.x - at.x) < 2, JSON.stringify({ at, saved }));
+  check('small pane stays where it was dropped (no field there)', Math.abs(at.x - (vp.width - 24 - 172 - 500)) < 4 && Math.abs(at.y - (vp.height - 24 - 92 - 250)) < 4 && Math.abs(saved.x - at.x) < 2, JSON.stringify({ at, saved }));
   await page.reload();
   await page.waitForTimeout(800);
   const at2 = await iframeBox();

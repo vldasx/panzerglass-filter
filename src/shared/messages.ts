@@ -56,9 +56,9 @@ export type DeliverResponse =
 
 /** glass iframe <-> parent content script, over window.postMessage. Never carries user text. */
 export type GlassToParent =
-  | { gs: 1; type: 'drag-start'; x: number; y: number }
-  | { gs: 1; type: 'drag-move'; x: number; y: number }
-  | { gs: 1; type: 'drag-end'; x: number; y: number }
+  | { gs: 1; type: 'drag-start'; x: number; y: number; sx: number; sy: number }
+  | { gs: 1; type: 'drag-move'; x: number; y: number; sx: number; sy: number }
+  | { gs: 1; type: 'drag-end'; x: number; y: number; sx: number; sy: number }
   | { gs: 1; type: 'collapse' }
   /** panel rectangle (iframe = viewport coords) so the parent can blur the page behind it */
   | { gs: 1; type: 'panel-rect'; x: number; y: number; w: number; h: number }

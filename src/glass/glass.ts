@@ -194,18 +194,20 @@ function flashTile(text: string, ms = 4000) {
 tile.addEventListener('pointerdown', (e) => {
   if (e.button !== 0 || (e.target as HTMLElement).closest('.mark, .tile-off')) return;
   closeTip();
-  // no pointer capture: the parent makes the iframe click-through while dragging, so its shield gets the pointer
-  // in page coordinates (iframe coordinates shift while the iframe itself moves, which made the pane shake)
+  // Pointer capture at once (no round trip to the parent), so a fast flick that leaves the small pane at once
+  // still reaches us. Moves are reported in screen coordinates: they do not shift while the iframe itself moves
+  // (iframe coordinates did, which made the pane shake). The parent's shield is a second, equivalent source.
+  try { tile.setPointerCapture(e.pointerId); } catch { /* ignore */ }
   setState('targeting');
-  toParent({ gs: 1, type: 'drag-start', x: e.clientX, y: e.clientY });
+  toParent({ gs: 1, type: 'drag-start', x: e.clientX, y: e.clientY, sx: e.screenX, sy: e.screenY });
 });
 tile.addEventListener('pointermove', (e) => {
   if (state !== 'targeting') return;
-  toParent({ gs: 1, type: 'drag-move', x: e.clientX, y: e.clientY });
+  toParent({ gs: 1, type: 'drag-move', x: e.clientX, y: e.clientY, sx: e.screenX, sy: e.screenY });
 });
 const endDrag = (e: PointerEvent) => {
   if (state !== 'targeting') return;
-  toParent({ gs: 1, type: 'drag-end', x: e.clientX, y: e.clientY });
+  toParent({ gs: 1, type: 'drag-end', x: e.clientX, y: e.clientY, sx: e.screenX, sy: e.screenY });
 };
 tile.addEventListener('pointerup', endDrag);
 tile.addEventListener('pointercancel', endDrag);

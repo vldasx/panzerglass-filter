@@ -134,7 +134,7 @@ function main() {
   // ---------- top frame: the glass iframe ----------
   function mountGlass() {
     const EXT_ORIGIN = new URL(chrome.runtime.getURL('')).origin;
-    const TILE = 132, MARGIN = 24; // design A: square tile, bottom right by default, freely movable
+    const TILE_W = 172, TILE_H = 92, MARGIN = 24; // small pane: bottom right by default, freely movable
 
     const host = document.createElement('panzerglass-root');
     host.style.cssText = 'all:initial !important;position:fixed !important;inset:0 !important;width:0 !important;height:0 !important;z-index:2147483647 !important;';
@@ -148,9 +148,9 @@ function main() {
     style.textContent = `
       iframe { position: fixed; border: 0; margin: 0; padding: 0; background: transparent; color-scheme: normal;
                z-index: 2147483647; display: block; box-sizing: border-box; }
-      iframe.idle { width: ${TILE}px; height: ${TILE}px; right: ${MARGIN}px; bottom: ${MARGIN}px; left: auto; top: auto; }
+      iframe.idle { width: ${TILE_W}px; height: ${TILE_H}px; right: ${MARGIN}px; bottom: ${MARGIN}px; left: auto; top: auto; }
       /* while dragging, the iframe is click-through: the shield below gets the pointer in page coordinates */
-      iframe.drag { width: ${TILE}px; height: ${TILE}px; right: auto; bottom: auto; pointer-events: none; }
+      iframe.drag { width: ${TILE_W}px; height: ${TILE_H}px; right: auto; bottom: auto; pointer-events: none; }
       /* idle + an open "i"/"?" bubble: the iframe covers the viewport (transparent), the tile is drawn where it was */
       iframe.tip  { inset: 0; width: 100vw; height: 100vh; }
       iframe.open { inset: 0; width: 100vw; height: 100vh; }
@@ -158,7 +158,7 @@ function main() {
       iframe.staged { right: auto; bottom: auto; }
       .staged-mode .pane { display: block; }
       iframe.idle, iframe.drag { backdrop-filter: blur(6px) saturate(1.25); -webkit-backdrop-filter: blur(6px) saturate(1.25); }
-      .tilepane { position: fixed; display: none; width: ${TILE}px; height: ${TILE}px;
+      .tilepane { position: fixed; display: none; width: ${TILE_W}px; height: ${TILE_H}px;
                   backdrop-filter: blur(6px) saturate(1.25); -webkit-backdrop-filter: blur(6px) saturate(1.25); }
       .tip-mode .tilepane { display: block; }
       /* site dimming + the blur behind the open panel live here, because backdrop-filter
@@ -184,15 +184,16 @@ function main() {
     new MutationObserver(attach).observe(document.documentElement, { childList: true });
 
     let mode: 'idle' | 'drag' | 'open' | 'tip' | 'staged' = 'idle';
-    let shieldSeen = false; // once the shield reports the pointer, moves relayed by the iframe are ignored
     let tilePos: { x: number; y: number } | null = null; // where the user left the small pane; null = bottom right
     let targetFrame: HTMLIFrameElement | null = null; // nested frame that owns the target, if any
     let grabX = 0, grabY = 0, left = 0, top = 0;
-    const setMode = (m: typeof mode) => { mode = m; frame.className = m; shieldSeen = false; wrap.classList.toggle('open-mode', m === 'open'); wrap.classList.toggle('drag-mode', m === 'drag'); wrap.classList.toggle('tip-mode', m === 'tip'); wrap.classList.toggle('staged-mode', m === 'staged'); if (__DEV__) host.dataset.mode = m; if (m === 'idle') placeIdle(); else if (m === 'tip') placeTip(); };
+    const setMode = (m: typeof mode) => { mode = m; frame.className = m; wrap.classList.toggle('open-mode', m === 'open'); wrap.classList.toggle('drag-mode', m === 'drag'); wrap.classList.toggle('tip-mode', m === 'tip'); wrap.classList.toggle('staged-mode', m === 'staged'); if (__DEV__) host.dataset.mode = m; if (m === 'idle') placeIdle(); else if (m === 'tip') placeTip(); };
     setMode('idle');
 
     const post = (m: ParentToGlass) => frame.contentWindow?.postMessage(m, EXT_ORIGIN);
-    const pagePoint = (x: number, y: number) => ({ x: left + x, y: top + y });
+    // screen → page offset, fixed at drag start (screen coordinates do not move with the iframe)
+    let offX = 0, offY = 0;
+    const pagePoint = (sx: number, sy: number) => ({ x: sx - offX, y: sy - offY });
 
     function moveTo(p: { x: number; y: number }) {
       left = p.x - grabX; top = p.y - grabY;
@@ -239,7 +240,9 @@ function main() {
         x = Math.min(Math.max(EDGE, t.left + t.width / 2 - w / 2), vw - w - EDGE);
         const minH = Math.round(vh * 0.45);
         const above = t.top - GAP - EDGE;
-        if (above >= minH || t.top > vh / 2) {
+        // above the field whenever there is reasonable room (e.g. claude.ai's centred field on a new chat);
+        // below it only when the field sits right at the top of the window
+        if (above >= 220 || t.top > vh / 2) {
           // room above (or the field is low on the page): from the top edge down to the field,
           // covering the upper part of a tall field but never its last KEEP px
           h = Math.max(above, Math.min(minH, Math.min(t.bottom, vh) - KEEP - EDGE));
@@ -257,10 +260,10 @@ function main() {
 
     // ---------- small pane position: bottom right, or wherever the user dropped it (not on a field) ----------
     const clampTile = (p: { x: number; y: number }) => ({
-      x: Math.min(Math.max(4, p.x), window.innerWidth - TILE - 4),
-      y: Math.min(Math.max(4, p.y), window.innerHeight - TILE - 4),
+      x: Math.min(Math.max(4, p.x), window.innerWidth - TILE_W - 4),
+      y: Math.min(Math.max(4, p.y), window.innerHeight - TILE_H - 4),
     });
-    const tileRect = () => (tilePos ? clampTile(tilePos) : { x: window.innerWidth - MARGIN - TILE, y: window.innerHeight - MARGIN - TILE });
+    const tileRect = () => (tilePos ? clampTile(tilePos) : { x: window.innerWidth - MARGIN - TILE_W, y: window.innerHeight - MARGIN - TILE_H });
     function placeIdle() {
       frame.removeAttribute('style');
       tilepane.removeAttribute('style');
@@ -291,7 +294,7 @@ function main() {
       if (TILE_POS_KEY in changes) { tilePos = (changes[TILE_POS_KEY].newValue as { x: number; y: number } | undefined) ?? null; if (mode === 'idle') placeIdle(); }
     });
 
-    shield.addEventListener('pointermove', (e) => { shieldSeen = true; if (mode === 'drag') moveTo({ x: e.clientX, y: e.clientY }); });
+    shield.addEventListener('pointermove', (e) => { if (mode === 'drag') moveTo({ x: e.clientX, y: e.clientY }); });
     shield.addEventListener('pointerup', (e) => { if (mode === 'drag') void dropAt({ x: e.clientX, y: e.clientY }); });
     // a release outside the window is never reported; the next click finishes the drop
     shield.addEventListener('pointerdown', (e) => { if (mode === 'drag') void dropAt({ x: e.clientX, y: e.clientY }); });
@@ -305,16 +308,17 @@ function main() {
         case 'drag-start': {
           const r = frame.getBoundingClientRect();
           left = r.left; top = r.top; grabX = m.x; grabY = m.y;
+          offX = m.sx - (r.left + m.x); offY = m.sy - (r.top + m.y);
           setMode('drag');
           frame.style.left = `${left}px`; frame.style.top = `${top}px`;
           bg({ target: 'background', type: 'engine-warmup' }).catch(() => {});
           break;
         }
         case 'drag-move':
-          if (mode === 'drag' && !shieldSeen) moveTo(pagePoint(m.x, m.y));
+          if (mode === 'drag') moveTo(pagePoint(m.sx, m.sy));
           break;
         case 'drag-end':
-          if (mode === 'drag') void dropAt(pagePoint(m.x, m.y));
+          if (mode === 'drag') void dropAt(pagePoint(m.sx, m.sy));
           break;
         case 'stage':
           if (m.on && (mode === 'open' || mode === 'staged')) { setMode('staged'); placeStaged(); }
