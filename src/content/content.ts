@@ -262,16 +262,15 @@ function main() {
         x = Math.min(Math.max(EDGE, t.left + t.width / 2 - w / 2), vw - w - EDGE);
         const minH = Math.round(vh * 0.45);
         const above = t.top - GAP - EDGE;
-        // above the field whenever there is reasonable room (e.g. claude.ai's centred field on a new chat);
-        // below it only when the field sits right at the top of the window
-        if (above >= 220 || t.top > vh / 2) {
-          // room above (or the field is low on the page): from the top edge down to the field,
-          // covering the upper part of a tall field but never its last KEEP px
+        const below = vh - t.bottom - GAP - EDGE;
+        // above the field whenever there is some room (centred fields on new chats, fields at the bottom);
+        // below it only when the field sits near the top and there is clearly more room underneath.
+        // Never over the field's last KEEP px (text end + Send button).
+        if (above >= 140 || above >= below) {
           h = Math.max(above, Math.min(minH, Math.min(t.bottom, vh) - KEEP - EDGE));
         } else {
-          // field near the top: below it, down to the bottom edge
-          y = Math.min(t.bottom, vh - 200) + GAP;
-          h = vh - y - EDGE;
+          y = t.bottom + GAP;
+          h = below;
         }
       }
       const box = { left: `${x}px`, top: `${y}px`, width: `${w}px`, height: `${Math.max(160, h)}px` };
