@@ -28,7 +28,7 @@ console.log('postbuild: manifest + ORT wasm copied');
 
 // ---------- Firefox variant: dist-firefox/ (DECISIONS E18) ----------
 // Same code; Firefox has no offscreen documents and no chrome.debugger: filtering and the real Enter
-// come from the Windows helper "Panzerglass Dienst". Background runs as an event page module.
+// come from the Windows helper "PanzerglassFilter Dienst". Background runs as an event page module.
 import { readFileSync, writeFileSync } from 'node:fs';
 const ff = resolve(root, 'dist-firefox');
 rmSync(ff, { recursive: true, force: true });

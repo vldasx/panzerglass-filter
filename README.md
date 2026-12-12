@@ -1,4 +1,4 @@
-# Panzerglass Filter
+# PanzerglassFilter
 
 Browser-Erweiterung (Chrome, Edge, Opera, Firefox; Manifest V3), die Text **lokal** anonymisiert, bevor er ein Eingabefeld im Web erreicht
 (KI-Chats, E-Mail, Formulare). Ein kleines lokales Modell erkennt personenbezogene Daten; nichts verlässt den Rechner.
@@ -9,8 +9,8 @@ Spezifikation: [SPEC.md](SPEC.md) · Entscheidungen: [DECISIONS.md](DECISIONS.md
 
 ## Installation unter Windows
 
-`PanzerglassFilter-Setup-2.1.0.exe` ausführen. Der Installer legt Programm und Modell nach `C:\Program Files\Panzerglass Filter\`,
-lädt das Modell (ca. 0,3 GB) von Hugging Face und richtet den Panzerglass Dienst für Chrome, Edge, Opera und Firefox ein.
+`PanzerglassFilter-Setup-2.1.0.exe` ausführen. Der Installer legt Programm und Modell nach `C:\Program Files\PanzerglassFilter\`,
+lädt das Modell (ca. 0,3 GB) von Hugging Face und richtet den PanzerglassFilter Dienst für Chrome, Edge, Opera und Firefox ein.
 Danach öffnet sich die Anleitung zum Einschalten der Erweiterung im Browser. Details: DECISIONS E18.
 
 Installer bauen (Linux): `npm install && npm run build:installer` → `build/PanzerglassFilter-Setup-<Version>.exe`.

@@ -1,9 +1,9 @@
 // CI check on a real Windows machine after a silent install: starts the helper exactly like a browser does
 // (cmd.exe + start-dienst.bat, Native Messaging frames on stdin/stdout) and filters a German sample text
-// with the real model from C:\Program Files\Panzerglass Filter\model.
+// with the real model from C:\Program Files\PanzerglassFilter\model.
 import { spawn } from 'node:child_process';
 
-const dir = process.argv[2] ?? 'C:\\Program Files\\Panzerglass Filter\\dienst';
+const dir = process.argv[2] ?? 'C:\\Program Files\\PanzerglassFilter\\dienst';
 const p = spawn('cmd.exe', ['/d', '/c', `${dir}\\start-dienst.bat`], { stdio: ['pipe', 'pipe', 'inherit'] });
 let buf = Buffer.alloc(0);
 const waiting = new Map();

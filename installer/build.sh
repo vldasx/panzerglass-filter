@@ -13,7 +13,7 @@ STAGE=$ROOT/build/win
 APP=$STAGE/app
 CACHE=$ROOT/build/cache
 
-echo "== Panzerglass Filter $VERSION: build"
+echo "== PanzerglassFilter $VERSION: build"
 npm run build
 node scripts/build-helper.mjs
 

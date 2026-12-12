@@ -1,6 +1,6 @@
-; Panzerglass Filter – Windows installer (NSIS 3, Unicode). Built by installer/build.sh.
-; Installs the helper "Panzerglass Dienst", both extension folders and the instructions into
-; C:\Program Files\Panzerglass Filter, downloads the model there, and registers the helper as a
+; PanzerglassFilter – Windows installer (NSIS 3, Unicode). Built by installer/build.sh.
+; Installs the helper "PanzerglassFilter Dienst", both extension folders and the instructions into
+; C:\Program Files\PanzerglassFilter, downloads the model there, and registers the helper as a
 ; Native Messaging host for Chrome/Opera, Edge and Firefox (DECISIONS E18).
 
 Unicode true
@@ -12,7 +12,7 @@ ManifestDPIAware true
 !ifndef VERSION
   !define VERSION "0.0.0"
 !endif
-!define APP "Panzerglass Filter"
+!define APP "PanzerglassFilter"
 !define PUBLISHER "Miletin software"
 !define HOST "com.miletin.panzerglass_filter"
 !define UNINST "Software\Microsoft\Windows\CurrentVersion\Uninstall\PanzerglassFilter"
@@ -37,9 +37,9 @@ VIAddVersionKey /LANG=1031 "LegalCopyright" "${PUBLISHER} · PolyForm Strict 1.0
 !define MUI_UNICON "${STAGE}\app\panzerglass.ico"
 !define MUI_ABORTWARNING
 !define MUI_WELCOMEPAGE_TITLE "${APP} ${VERSION}"
-!define MUI_WELCOMEPAGE_TEXT "Panzerglass Filter anonymisiert Text lokal, bevor er ein Eingabefeld im Web erreicht.$\r$\n$\r$\nDie Installation legt das Programm und das Erkennungsmodell (ca. 300 MB, wird jetzt von Hugging Face geladen) in$\r$\n$\r$\n    C:\Program Files\Panzerglass Filter$\r$\n$\r$\nAlle Browser (Chrome, Edge, Opera, Firefox) nutzen dieses eine Modell. Danach läuft alles offline."
+!define MUI_WELCOMEPAGE_TEXT "PanzerglassFilter anonymisiert Text lokal, bevor er ein Eingabefeld im Web erreicht.$\r$\n$\r$\nDie Installation legt das Programm und das Erkennungsmodell (ca. 300 MB, wird jetzt von Hugging Face geladen) in$\r$\n$\r$\n    C:\Program Files\PanzerglassFilter$\r$\n$\r$\nAlle Browser (Chrome, Edge, Opera, Firefox) nutzen dieses eine Modell. Danach läuft alles offline."
 !define MUI_FINISHPAGE_TITLE "Fast fertig"
-!define MUI_FINISHPAGE_TEXT "Panzerglass Filter ist installiert.$\r$\n$\r$\nJetzt noch die Erweiterung im Browser einschalten. Die Anleitung zeigt die wenigen Klicks für Chrome, Edge, Opera und Firefox."
+!define MUI_FINISHPAGE_TEXT "PanzerglassFilter ist installiert.$\r$\n$\r$\nJetzt noch die Erweiterung im Browser einschalten. Die Anleitung zeigt die wenigen Klicks für Chrome, Edge, Opera und Firefox."
 !define MUI_FINISHPAGE_SHOWREADME "$INSTDIR\Anleitung.html"
 !define MUI_FINISHPAGE_SHOWREADME_TEXT "Anleitung öffnen"
 !define MUI_FINISHPAGE_SHOWREADME_CHECKED
@@ -54,7 +54,7 @@ VIAddVersionKey /LANG=1031 "LegalCopyright" "${PUBLISHER} · PolyForm Strict 1.0
 
 Function .onInit
   ${IfNot} ${RunningX64}
-    MessageBox MB_ICONSTOP "Panzerglass Filter braucht ein 64-Bit-Windows."
+    MessageBox MB_ICONSTOP "PanzerglassFilter braucht ein 64-Bit-Windows."
     Abort
   ${EndIf}
   SetRegView 64
@@ -100,7 +100,7 @@ Section "Programm" SecApp
   CreateShortcut "$SMPROGRAMS\${APP}\Anleitung.lnk" "$INSTDIR\Anleitung.html" "" "$INSTDIR\panzerglass.ico"
   CreateShortcut "$SMPROGRAMS\${APP}\Modell herunterladen.lnk" "$INSTDIR\dienst\modell-herunterladen.bat" "" "$INSTDIR\panzerglass.ico"
   CreateShortcut "$SMPROGRAMS\${APP}\Erweiterungsordner.lnk" "$INSTDIR\erweiterung"
-  CreateShortcut "$SMPROGRAMS\${APP}\Panzerglass Filter deinstallieren.lnk" "$INSTDIR\Deinstallieren.exe"
+  CreateShortcut "$SMPROGRAMS\${APP}\PanzerglassFilter deinstallieren.lnk" "$INSTDIR\Deinstallieren.exe"
 
   WriteUninstaller "$INSTDIR\Deinstallieren.exe"
   WriteRegStr HKLM "${UNINST}" "DisplayName" "${APP}"
@@ -176,7 +176,7 @@ Section "Modell" SecModel
     ${ElseIf} $R4 == "ERR"
       DetailPrint "Fehler: $R6"
       !insertmacro StopHelper
-      MessageBox MB_ICONEXCLAMATION|MB_OK "Das Modell konnte nicht geladen werden:$\r$\n$R6$\r$\n$\r$\nPanzerglass Filter ist trotzdem installiert. Das Modell später laden:$\r$\nStartmenü → Panzerglass Filter → Modell herunterladen." /SD IDOK
+      MessageBox MB_ICONEXCLAMATION|MB_OK "Das Modell konnte nicht geladen werden:$\r$\n$R6$\r$\n$\r$\nPanzerglassFilter ist trotzdem installiert. Das Modell später laden:$\r$\nStartmenü → PanzerglassFilter → Modell herunterladen." /SD IDOK
       ${Break}
     ${EndIf}
   ${Loop}

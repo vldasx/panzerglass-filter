@@ -2,7 +2,7 @@
 
 export const APP_NAME = 'Panzerglass';
 export const APP_SUBTITLE = 'Filter';
-export const APP_FULL_NAME = `${APP_NAME} ${APP_SUBTITLE}`;
+export const APP_FULL_NAME = `${APP_NAME}${APP_SUBTITLE}`;
 export const APP_VERSION = '2.1.0';
 
 export const ABOUT = {

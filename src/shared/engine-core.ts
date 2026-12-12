@@ -1,6 +1,6 @@
 // ENGINE CORE: model loading + text -> raw spans, independent of where it runs.
 // Used by the offscreen document (browser, ONNX/WASM, model from Hugging Face or Cache API) and by the
-// Windows helper "Panzerglass Dienst" (Node.js, native ONNX Runtime, model from the shared install folder).
+// Windows helper "PanzerglassFilter Dienst" (Node.js, native ONNX Runtime, model from the shared install folder).
 // The caller configures transformers.js `env` before the first load. Holds no user data.
 
 import { AutoTokenizer, AutoModelForTokenClassification, Tensor } from '@huggingface/transformers';

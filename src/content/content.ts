@@ -142,7 +142,7 @@ function main() {
     const frame = document.createElement('iframe');
     frame.src = chrome.runtime.getURL('glass/glass.html');
     frame.setAttribute('allowtransparency', 'true');
-    frame.setAttribute('title', 'Panzerglass Filter');
+    frame.setAttribute('title', 'PanzerglassFilter');
     frame.setAttribute('scrolling', 'no');
     const style = document.createElement('style');
     style.textContent = `

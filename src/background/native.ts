@@ -1,4 +1,4 @@
-// Connection to the Windows helper "Panzerglass Dienst" over Native Messaging (DECISIONS E18).
+// Connection to the Windows helper "PanzerglassFilter Dienst" over Native Messaging (DECISIONS E18).
 // The browser starts the helper and gives us a private pipe to it: no network, no port, no other reader.
 // When the helper is not installed (or has no model), everything falls back to the offscreen engine.
 

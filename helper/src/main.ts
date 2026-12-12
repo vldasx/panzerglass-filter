@@ -1,4 +1,4 @@
-// Panzerglass Dienst: Native Messaging host started by Chrome, Edge or Firefox (one process per browser).
+// PanzerglassFilter Dienst: Native Messaging host started by Chrome, Edge or Firefox (one process per browser).
 // Runs the same filter engine as the extension, but with native ONNX Runtime and the model from the shared
 // install folder; keeps the shared exceptions; presses a real Enter for browsers without chrome.debugger.
 // Raw text arrives over the browser's private pipe (stdin) and is never written anywhere.
@@ -86,7 +86,7 @@ const args = process.argv.slice(2);
 if (args.includes('--download-model')) {
   const i = args.indexOf('--progress');
   const progress = i >= 0 ? args[i + 1] : undefined;
-  console.error('Panzerglass Filter: Modell wird heruntergeladen …');
+  console.error('PanzerglassFilter: Modell wird heruntergeladen …');
   downloadModel(MODEL_DIR, progress, (s) => process.stderr.write(s)).then((ok) => process.exit(ok ? 0 : 1));
 } else if (args.includes('--check')) {
   process.exit(modelPresent(MODEL_DIR) ? 0 : 1);

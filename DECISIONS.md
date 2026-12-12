@@ -1,4 +1,4 @@
-# Entscheidungen — Panzerglass Filter
+# Entscheidungen — PanzerglassFilter
 
 Kurzes Protokoll der Entscheidungen während der Umsetzung. Neueste unten.
 
@@ -113,7 +113,7 @@ Weichzeichnung nur unter der Scheibe.
 
 ## E11 — Name, Sprache, Lizenz
 
-- Name **Panzerglass Filter**: groß „Panzerglass“, darunter klein „Filter“. Name und Untertitel stehen an einer Stelle (`src/shared/about.ts`).
+- Name **PanzerglassFilter**: groß „Panzerglass“, darunter klein „Filter“. Name und Untertitel stehen an einer Stelle (`src/shared/about.ts`).
   Hinweis: „PanzerGlass“ ist eine eingetragene Marke eines Herstellers von Displayschutzgläsern; vor einer Veröffentlichung im
   Chrome Web Store sollte das geprüft werden.
 - Alle sichtbaren Texte und die Dokumentation auf Deutsch. Quelltext-Bezeichner und Code-Kommentare bleiben Englisch.
@@ -131,7 +131,7 @@ Weichzeichnung nur unter der Scheibe.
 - Klick auf den Text in der Scheibe, Esc oder × entfernen den Text wieder aus dem Feld, aber nur, wenn dort noch genau der
   gefilterte Text steht (eigene Eingaben des Nutzers werden nicht gelöscht).
 - Zurück zum alten Ablauf: `STAGE_IN_FIELD = false` in `src/shared/config.ts`, oder Rückkehr zum Commit
-  „Umbenennung in Panzerglass Filter …“ (Stand direkt vor dieser Änderung).
+  „Umbenennung in PanzerglassFilter …“ (Stand direkt vor dieser Änderung).
 - E2E-Tests: Senden über den Knopf der Website, Klick auf den Text (Feld wird geleert), Esc (Feld wird geleert).
 
 ## E13 — Ausnahmen und Bearbeiten im gefilterten Text
@@ -178,19 +178,19 @@ Weichzeichnung nur unter der Scheibe.
 
 - Heute liegt das Modell im Cache Storage der Erweiterung im Chrome-Profil (pro Browser-Profil, für den Nutzer unsichtbar).
 - Der geplante Windows-Installer legt das Modell (~300 MB) in einen gemeinsamen, sichtbaren Ordner
-  (z. B. `C:\Program Files\Panzerglass Filter\`), zusammen mit den gemeinsamen Dateien, die alle Browser nutzen
+  (z. B. `C:\Program Files\PanzerglassFilter\`), zusammen mit den gemeinsamen Dateien, die alle Browser nutzen
   (Modell, Tokenizer, Engine/WASM, gemeinsame Konfiguration und Ausnahmen). Die Erweiterungen der einzelnen Browser
   greifen darauf zu, statt jeweils eine eigene Kopie zu laden. Zugriffsweg (Native Messaging oder lokaler Dienst) wird
   in der Installer-Phase entschieden.
 
-## E18 — Windows-Installer und Panzerglass Dienst (Version 2.1.0)
+## E18 — Windows-Installer und PanzerglassFilter Dienst (Version 2.1.0)
 
 Umsetzung von E17. Ein `PanzerglassFilter-Setup-2.1.0.exe` (NSIS, Deutsch, ca. 50 MB) installiert nach
-`C:\Program Files\Panzerglass Filter\`:
+`C:\Program Files\PanzerglassFilter\`:
 
 | Ordner / Datei | Inhalt |
 |---|---|
-| `dienst\` | Panzerglass Dienst: `panzerglass-dienst.exe` (Node.js 22 für Windows, umbenannt), `main.mjs`, ONNX Runtime (nativ), koffi |
+| `dienst\` | PanzerglassFilter Dienst: `panzerglass-dienst.exe` (Node.js 22 für Windows, umbenannt), `main.mjs`, ONNX Runtime (nativ), koffi |
 | `model\bardsai\eu-pii-anonimization-multilang-v3\` | Modell, während der Installation von Hugging Face geladen (Fortsetzen nach Abbruch, SHA-256 aus `X-Linked-ETag`) |
 | `erweiterung\chrome\`, `erweiterung\firefox\` | dieselbe Erweiterung für Chrome/Edge/Opera bzw. Firefox |
 | `Anleitung.html` | die Klicks zum Einschalten der Erweiterung pro Browser |
@@ -206,7 +206,7 @@ Umsetzung von E17. Ein `PanzerglassFilter-Setup-2.1.0.exe` (NSIS, Deutsch, ca. 5
   Scheibe → Service Worker → Dienst; eingefügt wird nur die Kopie des Service Workers.
 - **Fester Erweiterungs-ID:** `key` im Manifest → ID `nngddbbjoalafdnhojhedcmbombpnemp` (nur diese darf den Dienst starten).
   Achtung: Eine früher entpackt geladene Version hatte eine andere ID; deren Ausnahmen und Scheibenposition werden nicht übernommen.
-- **Gemeinsame Ausnahmen:** `%APPDATA%\Panzerglass Filter\ausnahmen.json` (Program Files ist für Benutzer schreibgeschützt).
+- **Gemeinsame Ausnahmen:** `%APPDATA%\PanzerglassFilter\ausnahmen.json` (Program Files ist für Benutzer schreibgeschützt).
   Beim ersten Kontakt wird die Liste des Browsers mit der gemeinsamen zusammengeführt, danach gilt die gemeinsame; Änderungen
   gehen sofort an den Dienst, vor jedem Filtern wird neu gelesen.
 - **Echtes Enter ohne `chrome.debugger` (Firefox):** Der Dienst drückt Enter über `SendInput`, aber nur, wenn das Vordergrundfenster

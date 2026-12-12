@@ -1,4 +1,4 @@
-// Native Messaging host (Panzerglass Dienst): framing, hello, exceptions, model-missing, Enter outside Windows.
+// Native Messaging host (PanzerglassFilter Dienst): framing, hello, exceptions, model-missing, Enter outside Windows.
 // Needs `node scripts/build-helper.mjs` first (npm test does it).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

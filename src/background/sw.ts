@@ -61,7 +61,7 @@ async function getEnginePort(): Promise<chrome.runtime.Port> {
   return p;
 }
 
-const NO_ENGINE = 'Für diesen Browser wird der Panzerglass Dienst benötigt (Windows-Installer).';
+const NO_ENGINE = 'Für diesen Browser wird der PanzerglassFilter Dienst benötigt (Windows-Installer).';
 async function toOffscreen<T>(msg: ToOffscreen): Promise<T> {
   if (!chrome.offscreen) {
     // Firefox: no offscreen documents; filtering needs the Windows helper
@@ -302,7 +302,7 @@ async function showEnabled(on: boolean) {
   await chrome.action.setIcon({ path: iconSet(on) });
   await chrome.action.setBadgeText({ text: on ? '' : 'AUS' });
   await chrome.action.setBadgeBackgroundColor({ color: '#6f7777' });
-  await chrome.action.setTitle({ title: on ? 'Panzerglass Filter: ein (Klick = aus)' : 'Panzerglass Filter: aus (Klick = ein)' });
+  await chrome.action.setTitle({ title: on ? 'PanzerglassFilter: ein (Klick = aus)' : 'PanzerglassFilter: aus (Klick = ein)' });
 }
 async function isEnabled() {
   return ((await chrome.storage.local.get(ENABLED_KEY))[ENABLED_KEY] as boolean | undefined) !== false;

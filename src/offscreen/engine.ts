@@ -1,5 +1,5 @@
 // Browser engine: one offscreen document for all tabs, ONNX/WASM, model from Hugging Face (cached in the Cache API).
-// Used only when the Windows helper "Panzerglass Dienst" is not installed (see DECISIONS E18).
+// Used only when the Windows helper "PanzerglassFilter Dienst" is not installed (see DECISIONS E18).
 
 import { env } from '@huggingface/transformers';
 import { createEngine } from '../shared/engine-core.ts';

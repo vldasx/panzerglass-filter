@@ -52,5 +52,5 @@ export const MODEL_FILES: { name: string; optional?: boolean }[] = [
   { name: MODEL_DTYPE === 'q8' ? 'onnx/model_quantized.onnx' : 'onnx/model.onnx' },
 ];
 
-/** Native Messaging host name of the Windows helper "Panzerglass Dienst" (DECISIONS E18). */
+/** Native Messaging host name of the Windows helper "PanzerglassFilter Dienst" (DECISIONS E18). */
 export const NATIVE_HOST = 'com.miletin.panzerglass_filter';
