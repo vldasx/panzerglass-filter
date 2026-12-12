@@ -223,6 +223,16 @@ Umsetzung von E17. Ein `PanzerglassFilter-Setup-2.1.0.exe` (NSIS, Deutsch, ca. 5
   und deinstalliert wieder.
 - Name: Alle Hinweise auf den früheren Projektnamen sind entfernt; Version 2.1.0.
 
+## E19 — Vertrieb: Web Store + Installer als Ergänzung
+
+- Gewählt: Chrome Web Store (auch für Opera, Brave, Vivaldi) und Edge Add-ons als Hauptweg; der Windows-Installer bleibt optional
+  für das gemeinsame Modell und das echte Enter in Firefox. Google Play scheidet aus (Chrome für Android hat keine Erweiterungen).
+- Name im Store: „PanzerglassFilter“ (ein Wort). Hinweis auf die Marke „PanzerGlass“: siehe E11; das Risiko einer Beschwerde bleibt.
+- `dist-store/` = `dist/` ohne `key` (die Stores vergeben eigene IDs). Paket: `PanzerglassFilter-<Version>-webstore.zip`.
+- Sobald die Store-IDs feststehen, kommen sie in `installer/store-ids.json`: Der Dienst erlaubt dann auch diese IDs, und der Installer
+  schreibt die Registry-Schlüssel für externe Erweiterungen (`update_url` des jeweiligen Stores), sodass Chrome/Edge die Erweiterung
+  beim nächsten Start anbieten. Ohne IDs bleibt alles wie in E18.
+
 ## Bekannte Einschränkungen / auf echten Websites zu prüfen
 
 - Erster echter Modelllauf im Dienst unter Windows (E18): prüft die GitHub-Action.

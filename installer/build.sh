@@ -24,6 +24,16 @@ cp dist-helper/dienst/main.mjs dist-helper/dienst/package.json "$APP/dienst/"
 cp installer/files/start-dienst.bat installer/files/modell-herunterladen.bat installer/files/host-chrome.json installer/files/host-firefox.json "$APP/dienst/"
 cp installer/files/Anleitung.html "$APP/"
 
+# Store versions (Chrome Web Store, Edge Add-ons): allow their ids to start the helper, and let the installer
+# offer the store extension to Chrome/Edge (external-extension registry keys). Empty ids = unpacked only.
+CHROME_ID=$(node -p "require('./installer/store-ids.json').chrome")
+EDGE_ID=$(node -p "require('./installer/store-ids.json').edge")
+node -e "
+const f = process.argv[1], j = JSON.parse(require('fs').readFileSync(f, 'utf8'));
+for (const id of process.argv.slice(2)) if (id) j.allowed_origins.push('chrome-extension://' + id + '/');
+require('fs').writeFileSync(f, JSON.stringify(j, null, 2));
+" "$APP/dienst/host-chrome.json" "$CHROME_ID" "$EDGE_ID"
+
 # Node.js runtime for Windows, renamed so Task Manager shows what it is (and the installer can stop only it)
 ZIP=$CACHE/node-v$NODE_VERSION-win-x64.zip
 [ -f "$ZIP" ] || curl -fsSL -o "$ZIP" "https://nodejs.org/dist/v$NODE_VERSION/node-v$NODE_VERSION-win-x64.zip"
@@ -51,5 +61,5 @@ rm -rf "$APP/dienst/node_modules/koffi/vendor" "$APP/dienst/node_modules/koffi/d
 convert icons/on-16.png icons/on-32.png icons/on-48.png icons/on-128.png "$APP/panzerglass.ico"
 
 OUT=$ROOT/build/PanzerglassFilter-Setup-$VERSION.exe
-makensis -V2 -DVERSION="$VERSION" -DSTAGE="$STAGE" -DOUTFILE="$OUT" installer/panzerglass.nsi
+makensis -V2 -DVERSION="$VERSION" -DCHROME_ID="$CHROME_ID" -DEDGE_ID="$EDGE_ID" -DSTAGE="$STAGE" -DOUTFILE="$OUT" installer/panzerglass.nsi
 ls -la "$OUT"

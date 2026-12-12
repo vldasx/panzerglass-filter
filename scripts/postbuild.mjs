@@ -45,3 +45,13 @@ m.content_security_policy.extension_pages = m.content_security_policy.extension_
 m.browser_specific_settings = { gecko: { id: 'panzerglass-filter@miletin-software', strict_min_version: '128.0', data_collection_permissions: { required: ['none'] } } };
 writeFileSync(resolve(ff, 'manifest.json'), JSON.stringify(m, null, 2));
 console.log('postbuild: dist-firefox/ written');
+
+// ---------- Web Store variant: dist-store/ (Chrome Web Store, Edge Add-ons) ----------
+// The stores assign their own extension id and refuse the "key" field; everything else is identical to dist/.
+const store = resolve(root, 'dist-store');
+rmSync(store, { recursive: true, force: true });
+cpSync(dist, store, { recursive: true });
+const sm = JSON.parse(readFileSync(resolve(root, 'manifest.json'), 'utf8'));
+delete sm.key;
+writeFileSync(resolve(store, 'manifest.json'), JSON.stringify(sm, null, 2));
+console.log('postbuild: dist-store/ written');

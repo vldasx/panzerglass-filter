@@ -9,6 +9,12 @@ ManifestDPIAware true
 !include LogicLib.nsh
 !include x64.nsh
 
+!ifndef CHROME_ID
+  !define CHROME_ID ""
+!endif
+!ifndef EDGE_ID
+  !define EDGE_ID ""
+!endif
 !ifndef VERSION
   !define VERSION "0.0.0"
 !endif
@@ -74,6 +80,27 @@ FunctionEnd
   WriteRegStr HKLM "Software\Mozilla\NativeMessagingHosts\${HOST}" "" "$INSTDIR\dienst\host-firefox.json"
 !macroend
 
+; Store versions: Chrome/Edge offer the extension at their next start ("Neue Erweiterung hinzugefügt").
+!macro StoreKeys VIEW
+  SetRegView ${VIEW}
+  !if "${CHROME_ID}" != ""
+    WriteRegStr HKLM "Software\Google\Chrome\Extensions\${CHROME_ID}" "update_url" "https://clients2.google.com/service/update2/crx"
+  !endif
+  !if "${EDGE_ID}" != ""
+    WriteRegStr HKLM "Software\Microsoft\Edge\Extensions\${EDGE_ID}" "update_url" "https://edge.microsoft.com/extensionwebstorebase/v1/crx"
+  !endif
+!macroend
+
+!macro DeleteStoreKeys VIEW
+  SetRegView ${VIEW}
+  !if "${CHROME_ID}" != ""
+    DeleteRegKey HKLM "Software\Google\Chrome\Extensions\${CHROME_ID}"
+  !endif
+  !if "${EDGE_ID}" != ""
+    DeleteRegKey HKLM "Software\Microsoft\Edge\Extensions\${EDGE_ID}"
+  !endif
+!macroend
+
 !macro DeleteHostKeys VIEW
   SetRegView ${VIEW}
   DeleteRegKey HKLM "Software\Google\Chrome\NativeMessagingHosts\${HOST}"
@@ -93,6 +120,8 @@ Section "Programm" SecApp
   ; Native Messaging: Chrome and Opera read Google's key, Edge its own, Firefox Mozilla's. Both registry views.
   !insertmacro HostKeys 64
   !insertmacro HostKeys 32
+  !insertmacro StoreKeys 64
+  !insertmacro StoreKeys 32
   SetRegView 64
 
   SetShellVarContext all
@@ -187,6 +216,8 @@ Section "Uninstall"
   !insertmacro StopHelper
   !insertmacro DeleteHostKeys 64
   !insertmacro DeleteHostKeys 32
+  !insertmacro DeleteStoreKeys 64
+  !insertmacro DeleteStoreKeys 32
   SetRegView 64
   DeleteRegKey HKLM "${UNINST}"
   SetShellVarContext all
