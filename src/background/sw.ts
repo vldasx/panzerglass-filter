@@ -1,5 +1,5 @@
 // Service worker: routes messages, owns the session tag map and the "last processed result" per tab,
-// and runs chrome.debugger for trusted input. Raw text only passes glass -> SW -> offscreen.
+// (chrome.debugger is used only where a build still grants it; store builds do not). Raw text only passes glass -> SW -> offscreen.
 // The content script only ever receives the cleaned text of the last processed result.
 
 import type { ToBackground, ToOffscreen, ToContent, ProcessResponse, AnalyzeResponse, ErrorResponse, DeliverResponse } from '../shared/messages.ts';

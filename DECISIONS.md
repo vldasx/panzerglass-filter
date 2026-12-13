@@ -265,6 +265,13 @@ Umsetzung von E17. Ein `PanzerGlasFilter-Setup-2.1.0.exe` (NSIS, Deutsch, ca. 50
 - Firefox kann die Hintergrundseite nach längerer Pause beenden; dann lädt das Modell beim nächsten Filtern aus dem Cache neu.
 - Mindestversion Firefox 140 (wegen `data_collection_permissions`).
 
+## E22 — Ohne `debugger`
+
+- Seit E20 sendet die Website selbst; ein echtes Enter der Erweiterung wird nicht mehr gebraucht. Die Berechtigung `debugger`
+  ist entfernt (Chrome zeigt sonst eine Warnung, und die Store-Prüfung dauert länger).
+- Lehnt ein Editor das Einfügen ab, kopiert die Scheibe den **gefilterten** Text in die Zwischenablage und sagt „mit Strg+V
+  einfügen“. Der Code für `chrome.debugger` bleibt, läuft aber nur, wenn ein Build die Berechtigung wieder erhält.
+
 ## Bekannte Einschränkungen / auf echten Websites zu prüfen
 
 - Erster echter Modelllauf im Dienst unter Windows (E18): prüft die GitHub-Action.

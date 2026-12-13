@@ -188,7 +188,7 @@ await glass().evaluate(() => document.getElementById('send').click());
 await page.waitForTimeout(1200);
 const lostHint = await glass().evaluate(() => document.getElementById('tileHint').textContent);
 const lostStatus = await glass().evaluate(() => document.getElementById('status').textContent);
-check('re-rendered field → text cannot be placed', lostStatus.includes('erneut auf das Feld ziehen') || lostHint.includes('Ziel verloren'), lostStatus);
+check('re-rendered field → text cannot be placed', lostStatus.includes('erneut auf das Feld ziehen') || lostStatus.includes('Strg+V') || lostHint.includes('Ziel verloren'), lostStatus);
 check('history kept in session', (await glass().evaluate(() => document.querySelectorAll('#history li').length)) >= 0);
 
 // the button puts the cleaned text into the site's field; it waits there in the site's field, pane lifted above it

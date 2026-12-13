@@ -387,7 +387,14 @@ sendBtn.addEventListener('click', async () => {
 async function stageInField(result: ProcessResult) {
   const ok = await bg<boolean>({ target: 'background', type: 'stage', resultId: result.id }).catch(() => false);
   if (state !== 'editing' || ui.last?.id !== result.id) { if (ok) void unstage(); return; }
-  if (!ok) { setStatus(`${summary(result)} · Einfügen ins Feld nicht möglich: Scheibe erneut auf das Feld ziehen`, true); return; }
+  if (!ok) {
+    // some editors refuse inserted text: hand the filtered text over by clipboard (still only the filtered text)
+    const copied = await navigator.clipboard.writeText(result.cleaned).then(() => true, () => false);
+    setStatus(copied
+      ? `${summary(result)} · Gefilterter Text kopiert: im Feld der Website mit Strg+V einfügen`
+      : `${summary(result)} · Einfügen ins Feld nicht möglich: Scheibe erneut auf das Feld ziehen`, !copied);
+    return;
+  }
   lifted = true;
   setState('staged');
   setStatus(`${summary(result)} · ${HINT_STAGED}`);

@@ -142,6 +142,7 @@ function main() {
     const frame = document.createElement('iframe');
     frame.src = chrome.runtime.getURL('glass/glass.html');
     frame.setAttribute('allowtransparency', 'true');
+    frame.setAttribute('allow', 'clipboard-write'); // fallback when a site's editor refuses the inserted text
     frame.setAttribute('title', 'PanzerGlas Filter');
     frame.setAttribute('scrolling', 'no');
     const style = document.createElement('style');

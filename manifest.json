@@ -23,7 +23,6 @@
   "permissions": [
     "offscreen",
     "storage",
-    "debugger",
     "nativeMessaging"
   ],
   "background": {
