@@ -20,7 +20,7 @@ import { pressEnter } from './enter-win.ts';
 import { downloadModel, modelPresent } from './download.ts';
 import type { EngineStatus } from '../../src/shared/types.ts';
 
-export const HELPER_VERSION = '2.1.0';
+export const HELPER_VERSION = '2.1.1';
 
 type Req =
   | { id: number; type: 'hello' }

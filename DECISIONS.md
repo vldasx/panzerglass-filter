@@ -272,6 +272,14 @@ Umsetzung von E17. Ein `PanzerGlasFilter-Setup-2.1.0.exe` (NSIS, Deutsch, ca. 50
 - Lehnt ein Editor das Einfügen ab, kopiert die Scheibe den **gefilterten** Text in die Zwischenablage und sagt „mit Strg+V
   einfügen“. Der Code für `chrome.debugger` bleibt, läuft aber nur, wenn ein Build die Berechtigung wieder erhält.
 
+## E23 — Versionsnummern
+
+- Jede ausgelieferte Änderung bekommt eine neue Nummer (die Stores verlangen für jedes neue Paket eine höhere Version).
+  Kleine Korrekturen: dritte Stelle (2.1.1), neue Funktionen: zweite Stelle (2.2.0).
+- Stellen: `package.json` (daraus Installer und Dateinamen), `manifest.json`, `src/shared/about.ts`, `helper/src/main.ts`,
+  `installer/files/Anleitung.html`, README, SPEC.
+- 2.1.1: ohne `debugger` (E22), Kontaktadresse.
+
 ## Bekannte Einschränkungen / auf echten Websites zu prüfen
 
 - Erster echter Modelllauf im Dienst unter Windows (E18): prüft die GitHub-Action.
