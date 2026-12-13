@@ -7,9 +7,10 @@ export const APP_VERSION = '2.1.0';
 
 export const ABOUT = {
   vendor: 'Software house - Gang runter, rechts.',
+  contact: 'PanzerglasFilter@gmail.com',
   license: 'PolyForm Strict 1.0.0: kostenlos für nicht-kommerzielle Nutzung, keine Weitergabe oder Änderung',
   model: 'bardsai/eu-pii-anonimization-multilang-v3 (307 Mio. Parameter, INT8 ONNX, ca. 300 MB, Apache-2.0)',
-  engine: 'transformers.js + ONNX Runtime Web (WASM), läuft vollständig offline im Browser',
+  engine: 'transformers.js + ONNX Runtime (WASM im Browser oder nativ im Windows-Dienst), läuft vollständig offline',
   standards: [
     'DSGVO: Datenschutz durch Technikgestaltung (Art. 25), Datenminimierung (Art. 5)',
     'Keine Telemetrie. Auf die Festplatte kommen nur das Modell und Ihre eigenen Listen',

@@ -140,6 +140,7 @@ Section "Programm" SecApp
   WriteRegStr HKLM "${UNINST}" "DisplayName" "${APP}"
   WriteRegStr HKLM "${UNINST}" "DisplayVersion" "${VERSION}"
   WriteRegStr HKLM "${UNINST}" "Publisher" "${PUBLISHER}"
+  WriteRegStr HKLM "${UNINST}" "HelpLink" "mailto:PanzerglasFilter@gmail.com"
   WriteRegStr HKLM "${UNINST}" "DisplayIcon" "$INSTDIR\panzerglas.ico"
   WriteRegStr HKLM "${UNINST}" "InstallLocation" "$INSTDIR"
   WriteRegStr HKLM "${UNINST}" "UninstallString" '"$INSTDIR\Deinstallieren.exe"'

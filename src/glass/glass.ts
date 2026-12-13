@@ -480,6 +480,7 @@ function fillTip(kind: 'info' | 'help') {
   row('Lizenz', ABOUT.license);
   row('Modell', ABOUT.model);
   row('Engine', ABOUT.engine);
+  row('Kontakt', ABOUT.contact);
   const ul = el('ul');
   ul.append(...ABOUT.standards.map((t) => el('li', t)));
   tipBody.replaceChildren(el('h3', `${APP_FULL_NAME} · ${ABOUT.vendor}`), dl, el('div', 'Ausgelegt nach', 'note'), ul);
