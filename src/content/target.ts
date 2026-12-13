@@ -49,7 +49,7 @@ export class Highlight {
 
   show(el: Element) {
     if (!this.host) {
-      this.host = document.createElement('panzerglass-highlight');
+      this.host = document.createElement('panzerglas-highlight');
       this.host.style.cssText = 'all:initial;position:fixed;inset:0;pointer-events:none;z-index:2147483646;';
       const sr = this.host.attachShadow({ mode: 'closed' });
       this.box = document.createElement('div');

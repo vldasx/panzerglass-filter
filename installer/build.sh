@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds PanzerglassFilter-Setup-<version>.exe (Windows x64) on Linux or in CI.
+# Builds PanzerGlasFilter-Setup-<version>.exe (Windows x64) on Linux or in CI.
 # Needs: node 22+, npm, makensis (apt install nsis), ImageMagick (convert), curl, unzip.
 # Downloads Node.js for Windows from nodejs.org and the Windows builds of onnxruntime-node and koffi from npm.
 set -euo pipefail
@@ -13,7 +13,7 @@ STAGE=$ROOT/build/win
 APP=$STAGE/app
 CACHE=$ROOT/build/cache
 
-echo "== PanzerglassFilter $VERSION: build"
+echo "== PanzerGlas Filter $VERSION: build"
 npm run build
 node scripts/build-helper.mjs
 
@@ -37,7 +37,7 @@ require('fs').writeFileSync(f, JSON.stringify(j, null, 2));
 # Node.js runtime for Windows, renamed so Task Manager shows what it is (and the installer can stop only it)
 ZIP=$CACHE/node-v$NODE_VERSION-win-x64.zip
 [ -f "$ZIP" ] || curl -fsSL -o "$ZIP" "https://nodejs.org/dist/v$NODE_VERSION/node-v$NODE_VERSION-win-x64.zip"
-unzip -p "$ZIP" "node-v$NODE_VERSION-win-x64/node.exe" > "$APP/dienst/panzerglass-dienst.exe"
+unzip -p "$ZIP" "node-v$NODE_VERSION-win-x64/node.exe" > "$APP/dienst/panzerglas-dienst.exe"
 unzip -p "$ZIP" "node-v$NODE_VERSION-win-x64/LICENSE" > "$APP/dienst/NODE-LICENSE.txt"
 
 # Native modules, Windows x64 builds only
@@ -58,8 +58,8 @@ rm -rf "$APP/dienst/node_modules/koffi/vendor" "$APP/dienst/node_modules/koffi/d
 
 # License texts (CRLF for Notepad) and icon
 { cat LICENSE; printf '\n\n----\nModell: bardsai/eu-pii-anonimization-multilang-v3, Lizenz Apache-2.0, wird bei der Installation von Hugging Face geladen.\nLaufzeit: Node.js (MIT, siehe dienst\\NODE-LICENSE.txt), ONNX Runtime (MIT), koffi (MIT).\n'; } | sed 's/$/\r/' > "$APP/LIZENZ.txt"
-convert icons/on-16.png icons/on-32.png icons/on-48.png icons/on-128.png "$APP/panzerglass.ico"
+convert icons/on-16.png icons/on-32.png icons/on-48.png icons/on-128.png "$APP/panzerglas.ico"
 
-OUT=$ROOT/build/PanzerglassFilter-Setup-$VERSION.exe
-makensis -V2 -DVERSION="$VERSION" -DCHROME_ID="$CHROME_ID" -DEDGE_ID="$EDGE_ID" -DSTAGE="$STAGE" -DOUTFILE="$OUT" installer/panzerglass.nsi
+OUT=$ROOT/build/PanzerGlasFilter-Setup-$VERSION.exe
+makensis -V2 -DVERSION="$VERSION" -DCHROME_ID="$CHROME_ID" -DEDGE_ID="$EDGE_ID" -DSTAGE="$STAGE" -DOUTFILE="$OUT" installer/panzerglas.nsi
 ls -la "$OUT"

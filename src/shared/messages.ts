@@ -1,5 +1,8 @@
 import type { RawSpan, ProcessResult, EngineStatus } from './types.ts';
 import type { SendStep } from './config.ts';
+import type { SharedData, SharedOp } from './shared-data.ts';
+
+export interface ListsResponse { shared: SharedData; session: SharedData; helper: boolean }
 
 // chrome.runtime.sendMessage reaches every extension context, so every message
 // names its target and every listener ignores messages for other targets.
@@ -8,8 +11,10 @@ import type { SendStep } from './config.ts';
 export type ToBackground =
   | { target: 'background'; type: 'engine-warmup' }
   | { target: 'background'; type: 'engine-status' }
-  /** allowOnce: values the user allowed for this message only ("Nur dieses Mal") */
-  | { target: 'background'; type: 'process'; text: string; allowOnce?: string[] }
+  | { target: 'background'; type: 'process'; text: string }
+  /** the user's lists: shared ("immer", all browsers) and this browser session ("nur dieses Mal") */
+  | { target: 'background'; type: 'lists-get' }
+  | { target: 'background'; type: 'lists-op'; scope: 'shared' | 'session'; ops: SharedOp[] }
   | { target: 'background'; type: 'send'; resultId: string }
   // Große Änderung 1: put the cleaned text of a result into the target field without sending / take it out again
   | { target: 'background'; type: 'stage'; resultId: string }

@@ -12,7 +12,7 @@ import { createReadStream, createWriteStream, existsSync, mkdirSync, renameSync,
 import { dirname, join } from 'node:path';
 import { MODEL_ID, MODEL_FILES } from '../../src/shared/config.ts';
 
-const HF = process.env.PANZERGLASS_HF_MIRROR ?? 'https://huggingface.co'; // mirror only for tests
+const HF = process.env.PANZERGLAS_HF_MIRROR ?? 'https://huggingface.co'; // mirror only for tests
 const REVISION = 'main';
 const pct = (x: number) => 1000 + Math.max(0, Math.min(100, Math.floor(x * 100)));
 const MB = 1024 * 1024;

@@ -11,7 +11,7 @@ export default defineConfig(({ mode }) => ({
     lib: {
       entry: resolve(import.meta.dirname, 'src/content/content.ts'),
       formats: ['iife'],
-      name: 'PanzerglassFilter',
+      name: 'PanzerGlasFilter',
       fileName: () => 'content.js',
     },
   },

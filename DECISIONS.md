@@ -1,4 +1,4 @@
-# Entscheidungen — PanzerglassFilter
+# Entscheidungen — PanzerGlas Filter
 
 Kurzes Protokoll der Entscheidungen während der Umsetzung. Neueste unten.
 
@@ -113,7 +113,7 @@ Weichzeichnung nur unter der Scheibe.
 
 ## E11 — Name, Sprache, Lizenz
 
-- Name **PanzerglassFilter**: groß „Panzerglass“, darunter klein „Filter“. Name und Untertitel stehen an einer Stelle (`src/shared/about.ts`).
+- Name **PanzerGlas Filter**: groß „PanzerGlas“, darunter klein „Filter“. Name und Untertitel stehen an einer Stelle (`src/shared/about.ts`).
   Hinweis: „PanzerGlass“ ist eine eingetragene Marke eines Herstellers von Displayschutzgläsern; vor einer Veröffentlichung im
   Chrome Web Store sollte das geprüft werden.
 - Alle sichtbaren Texte und die Dokumentation auf Deutsch. Quelltext-Bezeichner und Code-Kommentare bleiben Englisch.
@@ -131,7 +131,7 @@ Weichzeichnung nur unter der Scheibe.
 - Klick auf den Text in der Scheibe, Esc oder × entfernen den Text wieder aus dem Feld, aber nur, wenn dort noch genau der
   gefilterte Text steht (eigene Eingaben des Nutzers werden nicht gelöscht).
 - Zurück zum alten Ablauf: `STAGE_IN_FIELD = false` in `src/shared/config.ts`, oder Rückkehr zum Commit
-  „Umbenennung in PanzerglassFilter …“ (Stand direkt vor dieser Änderung).
+  „Umbenennung in PanzerGlas Filter …“ (Stand direkt vor dieser Änderung).
 - E2E-Tests: Senden über den Knopf der Website, Klick auf den Text (Feld wird geleert), Esc (Feld wird geleert).
 
 ## E13 — Ausnahmen und Bearbeiten im gefilterten Text
@@ -178,25 +178,25 @@ Weichzeichnung nur unter der Scheibe.
 
 - Heute liegt das Modell im Cache Storage der Erweiterung im Chrome-Profil (pro Browser-Profil, für den Nutzer unsichtbar).
 - Der geplante Windows-Installer legt das Modell (~300 MB) in einen gemeinsamen, sichtbaren Ordner
-  (z. B. `C:\Program Files\PanzerglassFilter\`), zusammen mit den gemeinsamen Dateien, die alle Browser nutzen
+  (z. B. `C:\Program Files\PanzerGlas Filter\`), zusammen mit den gemeinsamen Dateien, die alle Browser nutzen
   (Modell, Tokenizer, Engine/WASM, gemeinsame Konfiguration und Ausnahmen). Die Erweiterungen der einzelnen Browser
   greifen darauf zu, statt jeweils eine eigene Kopie zu laden. Zugriffsweg (Native Messaging oder lokaler Dienst) wird
   in der Installer-Phase entschieden.
 
-## E18 — Windows-Installer und PanzerglassFilter Dienst (Version 2.1.0)
+## E18 — Windows-Installer und PanzerGlas Filter Dienst (Version 2.1.0)
 
-Umsetzung von E17. Ein `PanzerglassFilter-Setup-2.1.0.exe` (NSIS, Deutsch, ca. 50 MB) installiert nach
-`C:\Program Files\PanzerglassFilter\`:
+Umsetzung von E17. Ein `PanzerGlasFilter-Setup-2.1.0.exe` (NSIS, Deutsch, ca. 50 MB) installiert nach
+`C:\Program Files\PanzerGlas Filter\`:
 
 | Ordner / Datei | Inhalt |
 |---|---|
-| `dienst\` | PanzerglassFilter Dienst: `panzerglass-dienst.exe` (Node.js 22 für Windows, umbenannt), `main.mjs`, ONNX Runtime (nativ), koffi |
+| `dienst\` | PanzerGlas Filter Dienst: `panzerglas-dienst.exe` (Node.js 22 für Windows, umbenannt), `main.mjs`, ONNX Runtime (nativ), koffi |
 | `model\bardsai\eu-pii-anonimization-multilang-v3\` | Modell, während der Installation von Hugging Face geladen (Fortsetzen nach Abbruch, SHA-256 aus `X-Linked-ETag`) |
 | `erweiterung\chrome\`, `erweiterung\firefox\` | dieselbe Erweiterung für Chrome/Edge/Opera bzw. Firefox |
 | `Anleitung.html` | die Klicks zum Einschalten der Erweiterung pro Browser |
 
 - **Zugriff auf das Modell: Native Messaging.** Eine Erweiterung darf keine beliebigen Dateien lesen. Der Installer meldet den Dienst als
-  Native-Messaging-Host `com.miletin.panzerglass_filter` an (Registry, 64- und 32-Bit-Ansicht): Google-Schlüssel (Chrome, Opera),
+  Native-Messaging-Host `com.gangrunterrechts.panzerglas_filter` an (Registry, 64- und 32-Bit-Ansicht): Google-Schlüssel (Chrome, Opera),
   Edge-Schlüssel, Mozilla-Schlüssel (Firefox). Der Browser startet den Dienst selbst und spricht über eine private Pipe mit ihm;
   kein Port, kein Netzwerk. Der Dienst lädt nie etwas aus dem Netz (`allowRemoteModels = false`).
 - **Dieselbe Engine.** `src/shared/engine-core.ts` enthält Laden + Analyse; das Offscreen-Dokument nutzt es mit WASM, der Dienst mit
@@ -206,13 +206,13 @@ Umsetzung von E17. Ein `PanzerglassFilter-Setup-2.1.0.exe` (NSIS, Deutsch, ca. 5
   Scheibe → Service Worker → Dienst; eingefügt wird nur die Kopie des Service Workers.
 - **Fester Erweiterungs-ID:** `key` im Manifest → ID `nngddbbjoalafdnhojhedcmbombpnemp` (nur diese darf den Dienst starten).
   Achtung: Eine früher entpackt geladene Version hatte eine andere ID; deren Ausnahmen und Scheibenposition werden nicht übernommen.
-- **Gemeinsame Ausnahmen:** `%APPDATA%\PanzerglassFilter\ausnahmen.json` (Program Files ist für Benutzer schreibgeschützt).
+- **Gemeinsame Ausnahmen:** `%APPDATA%\PanzerGlas Filter\ausnahmen.json` (Program Files ist für Benutzer schreibgeschützt).
   Beim ersten Kontakt wird die Liste des Browsers mit der gemeinsamen zusammengeführt, danach gilt die gemeinsame; Änderungen
   gehen sofort an den Dienst, vor jedem Filtern wird neu gelesen.
 - **Echtes Enter ohne `chrome.debugger` (Firefox):** Der Dienst drückt Enter über `SendInput`, aber nur, wenn das Vordergrundfenster
   einem seiner Elternprozesse gehört (dem Browser, der ihn gestartet hat). Der Dienst tippt nie Text.
 - **Firefox:** `dist-firefox/` (gleicher Code, Hintergrundskript statt Service Worker, ohne `offscreen`/`debugger`,
-  ID `panzerglass-filter@miletin-software`). Vorläufig als temporäres Add-on; filtert nur mit installiertem Dienst.
+  ID `panzerglas-filter@gang-runter-rechts`). Vorläufig als temporäres Add-on; filtert seit E21 auch ohne Dienst.
 - **Chrome/Edge/Opera:** Ohne Web Store darf ein Installer auf einem privaten Windows-Rechner keine Erweiterung selbst einspielen;
   daher „Entpackte Erweiterung laden“ aus `erweiterung\chrome`. Mit Web-Store-Eintrag kann der Installer sie später per Registry anbieten.
 - **Ein Dienst pro Browser:** Jeder offene Browser startet seinen eigenen Prozess, der das Modell einmal in den Speicher lädt (ca. 0,3–0,6 GB).
@@ -227,11 +227,43 @@ Umsetzung von E17. Ein `PanzerglassFilter-Setup-2.1.0.exe` (NSIS, Deutsch, ca. 5
 
 - Gewählt: Chrome Web Store (auch für Opera, Brave, Vivaldi) und Edge Add-ons als Hauptweg; der Windows-Installer bleibt optional
   für das gemeinsame Modell und das echte Enter in Firefox. Google Play scheidet aus (Chrome für Android hat keine Erweiterungen).
-- Name im Store: „PanzerglassFilter“ (ein Wort). Hinweis auf die Marke „PanzerGlass“: siehe E11; das Risiko einer Beschwerde bleibt.
-- `dist-store/` = `dist/` ohne `key` (die Stores vergeben eigene IDs). Paket: `PanzerglassFilter-<Version>-webstore.zip`.
+- Name im Store: „PanzerGlas Filter“. Hinweis auf die Marke „PanzerGlass“: siehe E11; das Risiko einer Beschwerde bleibt.
+- `dist-store/` = `dist/` ohne `key` (die Stores vergeben eigene IDs). Paket: `PanzerGlasFilter-<Version>-webstore.zip`.
 - Sobald die Store-IDs feststehen, kommen sie in `installer/store-ids.json`: Der Dienst erlaubt dann auch diese IDs, und der Installer
   schreibt die Registry-Schlüssel für externe Erweiterungen (`update_url` des jeweiligen Stores), sodass Chrome/Edge die Erweiterung
   beim nächsten Start anbieten. Ohne IDs bleibt alles wie in E18.
+
+## E20 — Runde Dezember 2026: Knopf statt Enter, Filtern beim Tippen, eigene Listen
+
+- **Name:** „PanzerGlas Filter“ (Glas = Scheibe, nicht Glass = Becher auf Englisch); Herausgeber
+  „Software house - Gang runter, rechts.“. Native-Messaging-Name `com.gangrunterrechts.panzerglas_filter`,
+  Firefox-ID `panzerglas-filter@gang-runter-rechts`, Installationsordner `C:\Program Files\PanzerGlas Filter`.
+- **Enter in der Scheibe = neue Zeile.** Übernommen wird mit dem Knopf unten rechts „Filterung fertig · übernehmen“
+  (ist der Text seit dem letzten Filtern geändert: „Filtern und übernehmen“). Danach steht der gefilterte Text im Feld
+  der Website und die Scheibe rückt nach oben wie bisher (STAGED); gesendet wird mit dem Knopf der Website.
+- **Filtern beim Tippen:** nach jedem fertigen Wort (Leerzeichen, Satzzeichen, neue Zeile), nach Einfügen sofort,
+  nach Löschen mit 700 ms Pause. Ältere Ergebnisse werden verworfen, wenn inzwischen weitergetippt wurde. Der Editor ist
+  ein `contenteditable` mit Chips; die Schreibmarke bleibt beim Neuzeichnen erhalten.
+- **Eigene Begriffe:** Wort oder Wortgruppe markieren → „＋ Platzhalter“ → vorgegebenen Platzhalter wählen oder eigenen
+  eingeben (Großbuchstaben, Ziffern, `_`, höchstens 32 Zeichen). Treffer: ganze Wörter, Groß-/Kleinschreibung egal,
+  beliebige Leerzeichen dazwischen; eigene Begriffe gewinnen gegen Modelltreffer im selben Bereich.
+- **„Immer“ = gemeinsame Liste** in `<Programmordner>\daten\gemeinsam.json` (Version 2: `allowed`, `terms`, `placeholders`).
+  Jeder Browser liest und schreibt sie über den Dienst; Schreiben mit Sperrdatei und atomarem Ersetzen. Der Installer
+  gibt der Gruppe „Benutzer“ Schreibrechte auf `daten`. Die alte Liste `%APPDATA%\PanzerGlas Filter\ausnahmen.json`
+  wird einmal übernommen. Ohne Dienst bleibt die Liste im Browser (`chrome.storage.local`) und wird beim ersten Kontakt
+  mit dem Dienst in die gemeinsame Datei übernommen.
+- **„Nur dieses Mal“** = bis zum Schließen des Browsers (`chrome.storage.session`), gilt für Freigaben und eigene Begriffe.
+- Erlaubt und eigener Begriff schließen sich aus: Wer ein Wort erlaubt, entfernt es aus den eigenen Begriffen und umgekehrt.
+- Die Listen stehen in der Info-Blase „i“: dort freigeben oder löschen.
+
+## E21 — Firefox ohne Dienst
+
+- Firefox hat keine Offscreen-Dokumente, aber die Hintergrundseite kann WASM ausführen. Ohne Dienst lädt sie die Engine
+  beim ersten Filtern per `import()` (gleicher Code wie das Offscreen-Dokument, `src/offscreen/handler.ts`); das Modell kommt
+  dann wie in Chrome von Hugging Face und liegt im Cache des Browsers. Damit ist die Erweiterung für addons.mozilla.org
+  eigenständig; der Dienst bleibt für das gemeinsame Modell, die gemeinsamen Listen und das echte Enter.
+- Firefox kann die Hintergrundseite nach längerer Pause beenden; dann lädt das Modell beim nächsten Filtern aus dem Cache neu.
+- Mindestversion Firefox 140 (wegen `data_collection_permissions`).
 
 ## Bekannte Einschränkungen / auf echten Websites zu prüfen
 

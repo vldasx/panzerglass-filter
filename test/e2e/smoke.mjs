@@ -54,7 +54,7 @@ check('glass iframe mounted', !!glass());
 // drag the tile from its idle position onto a field
 async function dragTo(selector, frameSelector) {
   const tileBox = await page.evaluate(() => {
-    const host = document.querySelector('panzerglass-root');
+    const host = document.querySelector('panzerglas-root');
     return !!host;
   });
   if (!tileBox) throw new Error('no host');
@@ -99,7 +99,7 @@ const spans = [
   { start: 26, end: 32, label: 'LOCATION', score: 0.91, tag: '[LOCATION_1]' },
 ];
 
-async function sendCase(name, selector, logSrc, frameSelector) {
+async function sendCase(name, selector, logSrc, frameSelector, sendOnSite) {
   await freshPage();
   await seed(original, cleaned, spans);
   await dragTo(selector, frameSelector);
@@ -107,28 +107,34 @@ async function sendCase(name, selector, logSrc, frameSelector) {
   const state = await g.evaluate(() => document.body.classList[0]);
   const del = await g.evaluate(() => [...document.querySelectorAll('#review del')].map((d) => d.textContent));
   const tags = await g.evaluate(() => [...document.querySelectorAll('#review .tag')].map((d) => d.textContent));
-  check(`${name}: drop opens review`, state === 'review' || state === 'staged', `state=${state}`);
+  check(`${name}: drop opens the editor`, state === 'editing', `state=${state}`);
   check(`${name}: red/green diff`, del.join('|') === 'Anna Müller|Berlin' && tags.join('|') === '[PERSON_1]|[LOCATION_1]', `${del} → ${tags}`);
   // the model cannot download in CI-like sandboxes; the loader overlay would block the button
   await g.evaluate(() => { document.getElementById('loader').hidden = true; });
-  // the Senden button is hidden while the text waits in the field (Große Änderung 1); the send chain stays as fallback code
+  const label = await g.evaluate(() => document.getElementById('send').textContent);
+  check(`${name}: button says the filtering is done`, label.includes('Filterung fertig'), label);
   await g.evaluate(() => document.getElementById('send').click());
-  await page.waitForTimeout(3500);
+  await page.waitForTimeout(800);
+  const after = await page.evaluate(() => document.querySelector('panzerglas-root').dataset.mode);
+  const st = await g.evaluate(() => document.body.classList[0]);
+  check(`${name}: button puts the text into the site field, pane lifted`, st === 'staged' && after === 'staged', `state=${st} mode=${after}`);
+  if (!sendOnSite) return;
+  await sendOnSite();
+  await page.waitForTimeout(1500);
   const log = await page.locator('#log').innerText();
   const line = log.split('\n').reverse().find((l) => l.startsWith(`[${logSrc}]`)) ?? '';
-  check(`${name}: exactly the cleaned text sent`, line === `[${logSrc}] ${cleaned}`, line || '(no log line)');
-  const hint = await g.evaluate(() => document.getElementById('tileHint').textContent);
+  check(`${name}: site sends exactly the cleaned text`, line === `[${logSrc}] ${cleaned}`, line || '(no log line)');
   const bodyState = await g.evaluate(() => document.body.classList[0]);
-  check(`${name}: back to idle`, bodyState === 'idle', `hint="${hint}"`);
+  check(`${name}: back to idle after the site sent`, bodyState === 'idle', `state=${bodyState}`);
 }
 
-await sendCase('trusted-enter textarea', '#chat', 'chat');
-await sendCase('contenteditable', '#ce', 'contenteditable');
-await sendCase('form input', '#forminput', 'form');
-await sendCase('send button', '#btnarea', 'button');
+await sendCase('textarea', '#chat', 'chat', null, () => page.locator('#chat').press('Enter'));
+await sendCase('contenteditable', '#ce', 'contenteditable', null, () => page.locator('#ce').press('Enter'));
+await sendCase('form input', '#forminput', 'form', null, () => page.locator('#forminput').press('Enter'));
+await sendCase('send button', '#btnarea', 'button', null, () => page.locator('#sendbtn').click());
 await sendCase('nested iframe', null, 'iframe', 'iframe[title=nested]');
 
-// typing in the processed text: field emptied, chips kept, original rebuilt
+// Enter in the pane = new line, never send; typing keeps chips, original rebuilt
 await freshPage();
 await seed(original, cleaned, spans);
 await dragTo('#chat');
@@ -136,13 +142,38 @@ await page.waitForTimeout(300);
 await glass().evaluate(() => { document.getElementById('loader').hidden = true; });
 await glass().locator('#review').click();
 await glass().locator('#review').press('End');
-await glass().locator('#review').pressSequentially(' ok');
+await glass().locator('#review').press('Enter');
+await glass().locator('#review').pressSequentially('ok');
 await page.waitForTimeout(400);
-const afterEdit = await glass().evaluate(() => ({ state: document.body.classList[0], send: document.getElementById('send').hidden, chips: document.querySelectorAll('#review .chip').length }));
+const afterEdit = await glass().evaluate(() => ({ state: document.body.classList[0], chips: document.querySelectorAll('#review .chip').length }));
 const fieldAfterEdit = await page.evaluate(() => document.getElementById('chat').value);
-check('typing in processed text → field emptied, chips stay', afterEdit.state === 'review' && afterEdit.send && afterEdit.chips === 2 && fieldAfterEdit === '', JSON.stringify({ ...afterEdit, fieldAfterEdit }));
+check('Enter in the pane = new line, nothing sent, chips stay', afterEdit.state === 'editing' && afterEdit.chips === 2 && fieldAfterEdit === '', JSON.stringify({ ...afterEdit, fieldAfterEdit }));
 const rebuilt = await glass().evaluate(() => new Promise((r) => chrome.storage.session.get(null).then((o) => r(Object.entries(o).find(([k]) => k.startsWith('ui:'))[1].draft))));
-check('original text rebuilt from the processed view', rebuilt === original + ' ok', JSON.stringify(rebuilt));
+check('original text rebuilt from the processed view', rebuilt === original + '\nok', JSON.stringify(rebuilt));
+const label2 = await glass().evaluate(() => document.getElementById('send').textContent);
+check('changed text → button filters first', !label2.includes('Filterung fertig') || label2.includes('gefiltert'), label2);
+
+// manual marking: select a word → "+ Platzhalter" → own placeholder only for this session
+{
+  await glass().evaluate(() => {
+    const ed = document.getElementById('review');
+    const walker = document.createTreeWalker(ed, NodeFilter.SHOW_TEXT);
+    let n; while ((n = walker.nextNode())) { const i = n.data.indexOf('from'); if (i >= 0) { const r = document.createRange(); r.setStart(n, i); r.setEnd(n, i + 4); const s = getSelection(); s.removeAllRanges(); s.addRange(r); break; } }
+    document.dispatchEvent(new Event('selectionchange'));
+  });
+  await page.waitForTimeout(300);
+  const btnShown = await glass().evaluate(() => !document.getElementById('markBtn').hidden);
+  check('selecting a word shows "+ Platzhalter"', btnShown);
+  await glass().evaluate(() => document.getElementById('markBtn').click());
+  await page.waitForTimeout(300);
+  const pop = await glass().evaluate(() => ({ hidden: document.getElementById('markPop').hidden, text: document.getElementById('markText').textContent, choices: document.querySelectorAll('#markChoices button').length }));
+  check('marking window offers placeholders', !pop.hidden && pop.text.includes('from') && pop.choices >= 5, JSON.stringify(pop));
+  await glass().locator('#markOwn').fill('Ort alt');
+  await glass().evaluate(() => document.getElementById('markOnce').click());
+  await page.waitForTimeout(500);
+  const sess = await sw.evaluate(() => chrome.storage.session.get('sessionLists').then((o) => o.sessionLists));
+  check('"Nur dieses Mal" keeps the word for this browser session', sess?.terms?.length === 1 && sess.terms[0].value === 'from' && sess.terms[0].label === 'ORT_ALT', JSON.stringify(sess));
+}
 await glass().locator('#review').press('Escape');
 await page.waitForTimeout(300);
 check('Esc collapses to idle', (await glass().evaluate(() => document.body.classList[0])) === 'idle');
@@ -156,21 +187,22 @@ await glass().evaluate(() => { document.getElementById('loader').hidden = true; 
 await glass().evaluate(() => document.getElementById('send').click());
 await page.waitForTimeout(1200);
 const lostHint = await glass().evaluate(() => document.getElementById('tileHint').textContent);
-check('re-rendered field → target lost', lostHint.includes('Ziel verloren'), lostHint);
+const lostStatus = await glass().evaluate(() => document.getElementById('status').textContent);
+check('re-rendered field → text cannot be placed', lostStatus.includes('erneut auf das Feld ziehen') || lostHint.includes('Ziel verloren'), lostStatus);
 check('history kept in session', (await glass().evaluate(() => document.querySelectorAll('#history li').length)) >= 0);
 
-// Große Änderung 1: cleaned text waits in the site's field, pane lifted above it
+// the button puts the cleaned text into the site's field; it waits there in the site's field, pane lifted above it
 async function stagedSetup(selector) {
   await freshPage();
   await seed(original, cleaned, spans);
   await dragTo(selector);
   await glass().evaluate(() => { document.getElementById('loader').hidden = true; });
-  await glass().evaluate(() => window.__pgStage());
-  await page.waitForTimeout(400);
+  await glass().evaluate(() => document.getElementById('send').click());
+  await page.waitForTimeout(600);
   // the model cannot download here; its loader overlay would cover the pane
   await glass().evaluate(() => { document.getElementById('loader').hidden = true; });
   const info = await page.evaluate((sel) => {
-    const host = document.querySelector('panzerglass-root');
+    const host = document.querySelector('panzerglas-root');
     return { mode: host.dataset.mode, value: document.querySelector(sel).value };
   }, selector);
   const state = await glass().evaluate(() => document.body.classList[0]);
@@ -192,9 +224,9 @@ async function stagedSetup(selector) {
   await stagedSetup('#chat');
   await glass().locator('#review').click();
   await page.waitForTimeout(500);
-  const v = await page.evaluate(() => ({ value: document.getElementById('chat').value, mode: document.querySelector('panzerglass-root').dataset.mode }));
+  const v = await page.evaluate(() => ({ value: document.getElementById('chat').value, mode: document.querySelector('panzerglas-root').dataset.mode }));
   const state = await glass().evaluate(() => document.body.classList[0]);
-  check('staged: click on text → field emptied, big pane again, edit in processed text', v.value === '' && v.mode === 'open' && state === 'review', JSON.stringify({ ...v, state }));
+  check('staged: click on text → field emptied, big pane again, edit in processed text', v.value === '' && v.mode === 'open' && state === 'editing', JSON.stringify({ ...v, state }));
   const chips = await glass().evaluate(() => [...document.querySelectorAll('#review .chip')].map((c) => c.dataset.orig).join('|'));
   check('staged: processed text stays visible while editing', chips === 'Anna Müller|Berlin', chips);
 }
@@ -223,7 +255,7 @@ async function stagedSetup(selector) {
 {
   await freshPage();
   const vp = page.viewportSize();
-  const iframeBox = () => page.evaluate(() => { const r = document.querySelector('panzerglass-root').shadowRoot.querySelector('iframe').getBoundingClientRect(); return { x: r.left, y: r.top }; });
+  const iframeBox = () => page.evaluate(() => { const r = document.querySelector('panzerglas-root').shadowRoot.querySelector('iframe').getBoundingClientRect(); return { x: r.left, y: r.top }; });
   const s0 = { x: vp.width - 24 - 90, y: vp.height - 24 - 40 };
   await page.mouse.move(s0.x, s0.y);
   await page.mouse.down();
@@ -240,11 +272,11 @@ async function stagedSetup(selector) {
   // ✕ on the small pane switches the extension off; the toolbar icon switches it on again (same key)
   await glass().locator('#tileOff').click();
   await page.waitForTimeout(300);
-  const off = await page.evaluate(() => getComputedStyle(document.querySelector('panzerglass-root')).display);
+  const off = await page.evaluate(() => getComputedStyle(document.querySelector('panzerglas-root')).display);
   const flag = await sw.evaluate(() => chrome.storage.local.get('enabled').then((o) => o.enabled));
   await sw.evaluate(() => chrome.storage.local.set({ enabled: true }));
   await page.waitForTimeout(300);
-  const on = await page.evaluate(() => getComputedStyle(document.querySelector('panzerglass-root')).display);
+  const on = await page.evaluate(() => getComputedStyle(document.querySelector('panzerglas-root')).display);
   check('✕ on the small pane switches off, icon switches on', off === 'none' && flag === false && on !== 'none', `${off} / ${flag} / ${on}`);
 }
 

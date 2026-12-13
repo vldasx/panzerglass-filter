@@ -2,21 +2,21 @@
 <html lang="de">
 <head>
   <meta charset="utf-8">
-  <title>PanzerglassFilter</title>
+  <title>PanzerGlas Filter</title>
   <link rel="stylesheet" href="./glass.css">
 </head>
 <body class="idle">
   <!-- IDLE / TARGETING: the small pane -->
-  <div id="tile" class="glass tile" role="button" aria-label="PanzerglassFilter: auf ein Eingabefeld ziehen">
+  <div id="tile" class="glass tile" role="button" aria-label="PanzerGlas Filter: auf ein Eingabefeld ziehen">
     <svg class="noise" aria-hidden="true"><filter id="nT"><feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="2" stitchTiles="stitch"></feTurbulence><feColorMatrix type="saturate" values="0"></feColorMatrix></filter><rect width="100%" height="100%" filter="url(#nT)"></rect></svg>
     <div class="rail">
-      <button id="tileOff" class="tile-off" type="button" title="Ausschalten (über das Symbol in der Chrome-Leiste wieder einschalten)" aria-label="Panzerglass ausschalten">×</button>
+      <button id="tileOff" class="tile-off" type="button" title="Ausschalten (über das Symbol in der Chrome-Leiste wieder einschalten)" aria-label="PanzerGlas ausschalten">×</button>
       <button class="mark" data-tip="info" aria-label="Info">i</button>
       <button class="mark" data-tip="help" aria-label="Hilfe">?</button>
       <span class="tile-ver" id="tileVer"></span>
     </div>
     <div class="tile-text">
-      <span class="tile-name" id="tileName">Panzerglass</span>
+      <span class="tile-name" id="tileName">PanzerGlas</span>
       <span class="tile-sub" id="tileSub">Filter</span>
       <span class="tile-hint" id="tileHint">auf ein Eingabefeld ziehen</span>
     </div>
@@ -34,6 +34,20 @@
     </div>
   </div>
 
+  <!-- selected words the model did not catch: give them a placeholder -->
+  <button id="markBtn" class="mark-btn" type="button" hidden title="Markierte Wörter durch einen Platzhalter ersetzen">＋ Platzhalter</button>
+  <div id="markPop" class="allow mark-pop" role="dialog" aria-labelledby="markTitle" hidden>
+    <div id="markTitle" class="allow-title">Durch einen Platzhalter ersetzen</div>
+    <div id="markText" class="allow-text"></div>
+    <div id="markChoices" class="mark-choices" role="radiogroup" aria-label="Platzhalter"></div>
+    <label class="mark-own">Eigener Platzhalter: <input id="markOwn" type="text" maxlength="32" placeholder="z. B. PROJEKT" spellcheck="false"></label>
+    <div class="allow-btns">
+      <button id="markAlways" class="btn-primary" type="button">Immer ersetzen</button>
+      <button id="markOnce" class="btn-secondary" type="button">Nur dieses Mal</button>
+      <button id="markCancel" class="btn-plain" type="button">Abbrechen</button>
+    </div>
+  </div>
+
   <!-- floating bubble for "i" and "?" -->
   <div id="tip" class="tip" role="dialog" hidden>
     <div id="tipBody"></div>
@@ -41,9 +55,9 @@
   </div>
 
   <!-- EDITING / REVIEW / SENDING: the expanded pane -->
-  <section id="panel" class="glass panel" aria-label="PanzerglassFilter">
+  <section id="panel" class="glass panel" aria-label="PanzerGlas Filter">
     <svg class="noise" aria-hidden="true"><filter id="nP"><feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="2" stitchTiles="stitch"></feTurbulence><feColorMatrix type="saturate" values="0"></feColorMatrix></filter><rect width="100%" height="100%" filter="url(#nP)"></rect></svg>
-    <div class="engraving" aria-hidden="true"><span class="eng-name">Panzerglass</span><span class="eng-sub">Filter</span></div>
+    <div class="engraving" aria-hidden="true"><span class="eng-name">PanzerGlas</span><span class="eng-sub">Filter</span></div>
     <div class="rail panel-rail">
       <button id="close" class="mark small" title="Schließen (Esc)" aria-label="Schließen">×</button>
       <button class="mark" data-tip="info" aria-label="Info">i</button>
@@ -51,19 +65,19 @@
       <span class="tile-ver" id="tileVer"></span>
     </div>
     <header id="handle" class="handle">
-      <span class="title">Panzerglass<span class="title-sub">Filter</span></span>
+      <span class="title">PanzerGlas <span class="title-sub">Filter</span></span>
     </header>
     <div id="scroll" class="scroll">
       <ol id="history" class="history"></ol>
       <div id="current" class="current">
-        <textarea id="input" class="input" spellcheck="false" placeholder="Hier tippen oder einfügen. Enter = filtern, Umschalt+Enter = neue Zeile."></textarea>
-        <div id="review" class="review" tabindex="0" hidden></div>
+        <div id="review" class="review" contenteditable="true" spellcheck="false" role="textbox" aria-multiline="true"
+          data-placeholder="Hier tippen oder einfügen. Gefiltert wird nach jedem fertigen Wort."></div>
       </div>
     </div>
     <footer class="footer">
       <span id="status" class="status" aria-live="polite"></span>
       <span class="spacer"></span>
-      <button id="send" class="send" hidden>Senden</button>
+      <button id="send" class="send" type="button" disabled>Filterung fertig · übernehmen</button>
     </footer>
     <div id="loader" class="loader" hidden>
       <div class="loader-text" id="loaderText">Modell wird geladen…</div>

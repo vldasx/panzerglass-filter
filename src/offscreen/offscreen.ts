@@ -1,29 +1,5 @@
-import type { ToOffscreen, ToGlass } from '../shared/messages.ts';
-import { analyze, getStatus, load, setStatusListener } from './engine.ts';
-
-// Progress broadcast to glass pages (no user data in it).
-setStatusListener((status) => {
-  const msg: ToGlass = { target: 'glass', type: 'engine-progress', status };
-  chrome.runtime.sendMessage(msg).catch(() => {}); // no glass page open -> fine
-});
-
-async function handle(msg: ToOffscreen): Promise<unknown> {
-  switch (msg.type) {
-    case 'status': return getStatus();
-    case 'warmup': load().catch(() => {}); return getStatus();
-    case 'analyze': {
-      const t0 = performance.now();
-      try {
-        const spans = await analyze(msg.text);
-        return { ok: true, spans, ms: Math.round(performance.now() - t0) };
-      } catch (err) {
-        // never echo the text in errors
-        return { ok: false, error: String((err as Error)?.message ?? err).slice(0, 300) };
-      }
-    }
-    default: return null;
-  }
-}
+import type { ToOffscreen } from '../shared/messages.ts';
+import { handle, warm } from './handler.ts';
 
 // Requests come over a Port from the service worker (point-to-point, never broadcast).
 let port: chrome.runtime.Port | null = null;
@@ -46,4 +22,4 @@ chrome.runtime.onMessage.addListener((msg: ToOffscreen, _sender, sendResponse) =
 });
 
 connect();
-load().catch(() => {});
+warm();

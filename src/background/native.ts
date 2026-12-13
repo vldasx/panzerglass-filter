@@ -1,4 +1,4 @@
-// Connection to the Windows helper "PanzerglassFilter Dienst" over Native Messaging (DECISIONS E18).
+// Connection to the Windows helper "PanzerGlas Filter Dienst" over Native Messaging (DECISIONS E18).
 // The browser starts the helper and gives us a private pipe to it: no network, no port, no other reader.
 // When the helper is not installed (or has no model), everything falls back to the offscreen engine.
 
@@ -8,7 +8,7 @@ import type { EngineStatus } from '../shared/types.ts';
 interface Hello { ok: true; version: string; model: boolean; enter: boolean }
 
 let port: chrome.runtime.Port | null = null;
-let hello: Hello | null = null;
+let helloMsg: Hello | null = null;
 let probing: Promise<Hello | null> | null = null;
 let seq = 0;
 const inflight = new Map<number, (res: unknown) => void>();
@@ -18,7 +18,7 @@ export function onNativeStatus(fn: (s: EngineStatus) => void) { statusListener =
 
 function disconnect() {
   port = null;
-  hello = null;
+  helloMsg = null;
   probing = null;
   for (const [id, cb] of inflight) { cb({ ok: false, error: 'helper stopped' }); inflight.delete(id); }
 }
@@ -34,7 +34,7 @@ function rawCall<T>(msg: object): Promise<T> {
 
 /** Connects once per service-worker lifetime; null = no helper (not installed, or not allowed for this extension id). */
 export function nativeHelper(): Promise<Hello | null> {
-  if (hello) return Promise.resolve(hello);
+  if (helloMsg) return Promise.resolve(helloMsg);
   if (probing) return probing;
   if (!chrome.runtime.connectNative) return Promise.resolve(null);
   probing = new Promise<Hello | null>((resolve) => {
@@ -47,18 +47,21 @@ export function nativeHelper(): Promise<Hello | null> {
     });
     p.onDisconnect.addListener(() => {
       void chrome.runtime.lastError; // "Specified native messaging host not found." when not installed
-      const wasProbing = !hello;
+      const wasProbing = !helloMsg;
       disconnect();
       if (wasProbing) resolve(null);
     });
-    const timer = setTimeout(() => { if (!hello) { try { p.disconnect(); } catch { /* gone */ } disconnect(); resolve(null); } }, 5000);
+    const timer = setTimeout(() => { if (!helloMsg) { try { p.disconnect(); } catch { /* gone */ } disconnect(); resolve(null); } }, 5000);
     rawCall<Hello>({ type: 'hello' }).then((h) => {
       clearTimeout(timer);
-      if (h && (h as { ok?: boolean }).ok) { hello = h; resolve(h); } else resolve(null);
+      if (h && (h as { ok?: boolean }).ok) { helloMsg = h; resolve(h); } else resolve(null);
     });
   });
   return probing;
 }
+
+/** Hello of the connected helper, or null (no probe). */
+export function hello(): Hello | null { return helloMsg; }
 
 /** The helper can filter: installed and the model is in the shared folder. */
 export async function nativeEngineReady(): Promise<boolean> {

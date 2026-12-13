@@ -1,4 +1,4 @@
-// Builds the Windows helper "PanzerglassFilter Dienst" into dist-helper/dienst/main.mjs (one ES module file).
+// Builds the Windows helper "PanzerGlas Filter Dienst" into dist-helper/dienst/main.mjs (one ES module file).
 // Native modules stay outside the bundle and are copied by installer/build.sh: onnxruntime-node, koffi.
 // sharp (images) is never used by a token classifier and is replaced by an empty module.
 import { build } from 'esbuild';

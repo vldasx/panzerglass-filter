@@ -1,6 +1,6 @@
-; PanzerglassFilter – Windows installer (NSIS 3, Unicode). Built by installer/build.sh.
-; Installs the helper "PanzerglassFilter Dienst", both extension folders and the instructions into
-; C:\Program Files\PanzerglassFilter, downloads the model there, and registers the helper as a
+; PanzerGlas Filter – Windows installer (NSIS 3, Unicode). Built by installer/build.sh.
+; Installs the helper "PanzerGlas Filter Dienst", both extension folders and the instructions into
+; C:\Program Files\PanzerGlas Filter, downloads the model there, and registers the helper as a
 ; Native Messaging host for Chrome/Opera, Edge and Firefox (DECISIONS E18).
 
 Unicode true
@@ -18,10 +18,10 @@ ManifestDPIAware true
 !ifndef VERSION
   !define VERSION "0.0.0"
 !endif
-!define APP "PanzerglassFilter"
-!define PUBLISHER "Miletin software"
-!define HOST "com.miletin.panzerglass_filter"
-!define UNINST "Software\Microsoft\Windows\CurrentVersion\Uninstall\PanzerglassFilter"
+!define APP "PanzerGlas Filter"
+!define PUBLISHER "Software house - Gang runter, rechts."
+!define HOST "com.gangrunterrechts.panzerglas_filter"
+!define UNINST "Software\Microsoft\Windows\CurrentVersion\Uninstall\PanzerGlas Filter"
 
 Name "${APP} ${VERSION}"
 OutFile "${OUTFILE}"
@@ -39,13 +39,13 @@ VIAddVersionKey /LANG=1031 "FileVersion" "${VERSION}"
 VIAddVersionKey /LANG=1031 "ProductVersion" "${VERSION}"
 VIAddVersionKey /LANG=1031 "LegalCopyright" "${PUBLISHER} · PolyForm Strict 1.0.0"
 
-!define MUI_ICON "${STAGE}\app\panzerglass.ico"
-!define MUI_UNICON "${STAGE}\app\panzerglass.ico"
+!define MUI_ICON "${STAGE}\app\panzerglas.ico"
+!define MUI_UNICON "${STAGE}\app\panzerglas.ico"
 !define MUI_ABORTWARNING
 !define MUI_WELCOMEPAGE_TITLE "${APP} ${VERSION}"
-!define MUI_WELCOMEPAGE_TEXT "PanzerglassFilter anonymisiert Text lokal, bevor er ein Eingabefeld im Web erreicht.$\r$\n$\r$\nDie Installation legt das Programm und das Erkennungsmodell (ca. 300 MB, wird jetzt von Hugging Face geladen) in$\r$\n$\r$\n    C:\Program Files\PanzerglassFilter$\r$\n$\r$\nAlle Browser (Chrome, Edge, Opera, Firefox) nutzen dieses eine Modell. Danach läuft alles offline."
+!define MUI_WELCOMEPAGE_TEXT "PanzerGlas Filter anonymisiert Text lokal, bevor er ein Eingabefeld im Web erreicht.$\r$\n$\r$\nDie Installation legt das Programm und das Erkennungsmodell (ca. 300 MB, wird jetzt von Hugging Face geladen) in$\r$\n$\r$\n    C:\Program Files\PanzerGlas Filter$\r$\n$\r$\nAlle Browser (Chrome, Edge, Opera, Firefox) nutzen dieses eine Modell. Danach läuft alles offline."
 !define MUI_FINISHPAGE_TITLE "Fast fertig"
-!define MUI_FINISHPAGE_TEXT "PanzerglassFilter ist installiert.$\r$\n$\r$\nJetzt noch die Erweiterung im Browser einschalten. Die Anleitung zeigt die wenigen Klicks für Chrome, Edge, Opera und Firefox."
+!define MUI_FINISHPAGE_TEXT "PanzerGlas Filter ist installiert.$\r$\n$\r$\nJetzt noch die Erweiterung im Browser einschalten. Die Anleitung zeigt die wenigen Klicks für Chrome, Edge, Opera und Firefox."
 !define MUI_FINISHPAGE_SHOWREADME "$INSTDIR\Anleitung.html"
 !define MUI_FINISHPAGE_SHOWREADME_TEXT "Anleitung öffnen"
 !define MUI_FINISHPAGE_SHOWREADME_CHECKED
@@ -60,7 +60,7 @@ VIAddVersionKey /LANG=1031 "LegalCopyright" "${PUBLISHER} · PolyForm Strict 1.0
 
 Function .onInit
   ${IfNot} ${RunningX64}
-    MessageBox MB_ICONSTOP "PanzerglassFilter braucht ein 64-Bit-Windows."
+    MessageBox MB_ICONSTOP "PanzerGlas Filter braucht ein 64-Bit-Windows."
     Abort
   ${EndIf}
   SetRegView 64
@@ -68,7 +68,7 @@ FunctionEnd
 
 ; A running helper (one per open browser) locks its files: stop only our own process.
 !macro StopHelper
-  nsExec::Exec 'taskkill /F /IM panzerglass-dienst.exe'
+  nsExec::Exec 'taskkill /F /IM panzerglas-dienst.exe'
   Pop $0
   Sleep 300
 !macroend
@@ -117,6 +117,11 @@ Section "Programm" SecApp
   RMDir /r "$INSTDIR\erweiterung"
   File /r "${STAGE}\app\*"
 
+  ; shared lists of all browsers (allowed words, own terms, own placeholders): every user may write there
+  CreateDirectory "$INSTDIR\daten"
+  nsExec::ExecToLog '"$SYSDIR\icacls.exe" "$INSTDIR\daten" /grant *S-1-5-32-545:(OI)(CI)M /T /Q'
+  Pop $0
+
   ; Native Messaging: Chrome and Opera read Google's key, Edge its own, Firefox Mozilla's. Both registry views.
   !insertmacro HostKeys 64
   !insertmacro HostKeys 32
@@ -126,16 +131,16 @@ Section "Programm" SecApp
 
   SetShellVarContext all
   CreateDirectory "$SMPROGRAMS\${APP}"
-  CreateShortcut "$SMPROGRAMS\${APP}\Anleitung.lnk" "$INSTDIR\Anleitung.html" "" "$INSTDIR\panzerglass.ico"
-  CreateShortcut "$SMPROGRAMS\${APP}\Modell herunterladen.lnk" "$INSTDIR\dienst\modell-herunterladen.bat" "" "$INSTDIR\panzerglass.ico"
+  CreateShortcut "$SMPROGRAMS\${APP}\Anleitung.lnk" "$INSTDIR\Anleitung.html" "" "$INSTDIR\panzerglas.ico"
+  CreateShortcut "$SMPROGRAMS\${APP}\Modell herunterladen.lnk" "$INSTDIR\dienst\modell-herunterladen.bat" "" "$INSTDIR\panzerglas.ico"
   CreateShortcut "$SMPROGRAMS\${APP}\Erweiterungsordner.lnk" "$INSTDIR\erweiterung"
-  CreateShortcut "$SMPROGRAMS\${APP}\PanzerglassFilter deinstallieren.lnk" "$INSTDIR\Deinstallieren.exe"
+  CreateShortcut "$SMPROGRAMS\${APP}\PanzerGlas Filter deinstallieren.lnk" "$INSTDIR\Deinstallieren.exe"
 
   WriteUninstaller "$INSTDIR\Deinstallieren.exe"
   WriteRegStr HKLM "${UNINST}" "DisplayName" "${APP}"
   WriteRegStr HKLM "${UNINST}" "DisplayVersion" "${VERSION}"
   WriteRegStr HKLM "${UNINST}" "Publisher" "${PUBLISHER}"
-  WriteRegStr HKLM "${UNINST}" "DisplayIcon" "$INSTDIR\panzerglass.ico"
+  WriteRegStr HKLM "${UNINST}" "DisplayIcon" "$INSTDIR\panzerglas.ico"
   WriteRegStr HKLM "${UNINST}" "InstallLocation" "$INSTDIR"
   WriteRegStr HKLM "${UNINST}" "UninstallString" '"$INSTDIR\Deinstallieren.exe"'
   WriteRegStr HKLM "${UNINST}" "QuietUninstallString" '"$INSTDIR\Deinstallieren.exe" /S'
@@ -150,7 +155,7 @@ Var Last
 
 Section "Modell" SecModel
   SectionIn RO
-  nsExec::Exec '"$INSTDIR\dienst\panzerglass-dienst.exe" --no-warnings "$INSTDIR\dienst\main.mjs" --check'
+  nsExec::Exec '"$INSTDIR\dienst\panzerglas-dienst.exe" --no-warnings "$INSTDIR\dienst\main.mjs" --check'
   Pop $0
   ${If} $0 == 0
     DetailPrint "Modell ist bereits vorhanden."
@@ -162,7 +167,7 @@ Section "Modell" SecModel
   StrCpy $R9 "$PLUGINSDIR\modell-fortschritt.txt"
   Delete $R9
   ; non-blocking and hidden; progress comes back through the small text file
-  ExecShell "open" "$INSTDIR\dienst\panzerglass-dienst.exe" '--no-warnings "$INSTDIR\dienst\main.mjs" --download-model --progress "$R9"' SW_HIDE
+  ExecShell "open" "$INSTDIR\dienst\panzerglas-dienst.exe" '--no-warnings "$INSTDIR\dienst\main.mjs" --download-model --progress "$R9"' SW_HIDE
 
   FindWindow $R1 "#32770" "" $HWNDPARENT
   GetDlgItem $R2 $R1 1004
@@ -205,7 +210,7 @@ Section "Modell" SecModel
     ${ElseIf} $R4 == "ERR"
       DetailPrint "Fehler: $R6"
       !insertmacro StopHelper
-      MessageBox MB_ICONEXCLAMATION|MB_OK "Das Modell konnte nicht geladen werden:$\r$\n$R6$\r$\n$\r$\nPanzerglassFilter ist trotzdem installiert. Das Modell später laden:$\r$\nStartmenü → PanzerglassFilter → Modell herunterladen." /SD IDOK
+      MessageBox MB_ICONEXCLAMATION|MB_OK "Das Modell konnte nicht geladen werden:$\r$\n$R6$\r$\n$\r$\nPanzerGlas Filter ist trotzdem installiert. Das Modell später laden:$\r$\nStartmenü → PanzerGlas Filter → Modell herunterladen." /SD IDOK
       ${Break}
     ${EndIf}
   ${Loop}
@@ -227,12 +232,13 @@ Section "Uninstall"
   RMDir /r "$INSTDIR\model"
   Delete "$INSTDIR\Anleitung.html"
   Delete "$INSTDIR\LIZENZ.txt"
-  Delete "$INSTDIR\panzerglass.ico"
+  Delete "$INSTDIR\panzerglas.ico"
   Delete "$INSTDIR\Deinstallieren.exe"
+  IfFileExists "$INSTDIR\daten\*.*" 0 nolists
+    MessageBox MB_YESNO|MB_ICONQUESTION "Auch Ihre gemeinsamen Listen löschen (erlaubte Wörter, eigene Begriffe und Platzhalter)?" /SD IDNO IDNO nolists
+    RMDir /r "$INSTDIR\daten"
+  nolists:
   RMDir "$INSTDIR"
   SetShellVarContext current
-  IfFileExists "$APPDATA\${APP}\*.*" 0 done
-    MessageBox MB_YESNO|MB_ICONQUESTION "Auch Ihre gespeicherten Ausnahmen („immer erlauben“) löschen?" /SD IDNO IDNO done
-    RMDir /r "$APPDATA\${APP}"
-  done:
+  RMDir /r "$APPDATA\${APP}"
 SectionEnd

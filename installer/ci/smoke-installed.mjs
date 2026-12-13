@@ -1,9 +1,9 @@
 // CI check on a real Windows machine after a silent install: starts the helper exactly like a browser does
 // (cmd.exe + start-dienst.bat, Native Messaging frames on stdin/stdout) and filters a German sample text
-// with the real model from C:\Program Files\PanzerglassFilter\model.
+// with the real model from C:\Program Files\PanzerGlas Filter\model.
 import { spawn } from 'node:child_process';
 
-const dir = process.argv[2] ?? 'C:\\Program Files\\PanzerglassFilter\\dienst';
+const dir = process.argv[2] ?? 'C:\\Program Files\\PanzerGlas Filter\\dienst';
 const p = spawn('cmd.exe', ['/d', '/c', `${dir}\\start-dienst.bat`], { stdio: ['pipe', 'pipe', 'inherit'] });
 let buf = Buffer.alloc(0);
 const waiting = new Map();
@@ -46,8 +46,11 @@ const t1 = Date.now();
 const r2 = await call({ type: 'analyze', text: 'Bitte schick die Rechnung an Peter Schmidt, Hauptstraße 5, 80331 München.' });
 console.log(`second analyze: ${Date.now() - t1} ms`, JSON.stringify(r2.spans?.map((s) => [s.label, s.score.toFixed(2)])));
 
-const ex = await call({ type: 'exceptions-set', values: ['anna müller'] });
-console.log('exceptions', JSON.stringify(ex));
+// shared lists in <install>\daten\gemeinsam.json, the same file for every browser
+const op = await call({ type: 'shared-op', ops: [{ op: 'add-allowed', value: 'Anna Müller' }, { op: 'add-term', value: 'Projekt Nord', label: 'PROJEKT' }] });
+const got = await call({ type: 'shared-get' });
+console.log('shared', JSON.stringify(op), JSON.stringify(got));
+if (!got.ok || !got.data.allowed.includes('anna müller') && !got.data.allowed.includes('Anna Müller')) fail('shared list not written');
 const enter = await call({ type: 'enter' });
 console.log('enter', JSON.stringify(enter));
 if (!enter.ok && enter.reason === 'failed') fail(`SendInput/FFI: ${enter.detail}`);

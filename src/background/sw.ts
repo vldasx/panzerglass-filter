@@ -7,7 +7,8 @@ import type { EngineStatus, ProcessResult, TagMap } from '../shared/types.ts';
 import { applyTags, normalizeValue } from '../shared/tagger.ts';
 import { EXCEPTIONS_KEY, ENABLED_KEY } from '../shared/config.ts';
 import { SEND_CHAIN, CHILD_CLAIM_TIMEOUT_MS } from '../shared/config.ts';
-import { nativeCall, nativeEngineReady, nativeHelper, onNativeStatus } from './native.ts';
+import { hello, nativeCall, nativeEngineReady, nativeHelper, onNativeStatus } from './native.ts';
+import { applyOp, findTerms, mergeSpans, sanitize, type SharedData, type SharedOp } from '../shared/shared-data.ts';
 
 // chrome.storage.session: in memory only, never written to disk, cleared when the browser closes.
 // Default access level is TRUSTED_CONTEXTS, so content scripts (and the page) cannot read it.
@@ -61,12 +62,12 @@ async function getEnginePort(): Promise<chrome.runtime.Port> {
   return p;
 }
 
-const NO_ENGINE = 'Für diesen Browser wird der PanzerglassFilter Dienst benötigt (Windows-Installer).';
 async function toOffscreen<T>(msg: ToOffscreen): Promise<T> {
   if (!chrome.offscreen) {
-    // Firefox: no offscreen documents; filtering needs the Windows helper
-    const status: EngineStatus = { state: 'error', progress: 0, error: NO_ENGINE };
-    return (msg.type === 'analyze' ? { ok: false, error: NO_ENGINE } : status) as T;
+    // Firefox: no offscreen documents, but the background page itself runs WASM. Loaded on first use only;
+    // Chrome never runs this line (dynamic import is not allowed in service workers).
+    const { handle } = await import('../offscreen/handler.ts');
+    return (await handle(msg)) as T;
   }
   const port = await getEnginePort();
   const id = ++reqSeq;
@@ -91,28 +92,75 @@ async function engine<T>(msg: ToOffscreen): Promise<T> {
   return toOffscreen<T>(msg);
 }
 
-// ---------- shared exceptions: the helper keeps one list for all browsers ----------
-const EXC_SHARED_FLAG = 'exceptionsShared';
-let lastShared = '';
-async function pullExceptions(): Promise<void> {
-  const r = await nativeCall<{ ok: boolean; values: string[] | null }>({ type: 'exceptions-get' });
-  if (!r?.ok) return;
-  const local = await chrome.storage.local.get([EXCEPTIONS_KEY, EXC_SHARED_FLAG]);
-  const mine = (local[EXCEPTIONS_KEY] as string[] | undefined) ?? [];
-  // first contact of this browser: merge its own list into the shared one; afterwards the shared list wins
-  const values = r.values == null || !local[EXC_SHARED_FLAG] ? [...new Set([...(r.values ?? []), ...mine])] : r.values;
-  if (r.values == null || values.length !== r.values.length) await nativeCall({ type: 'exceptions-set', values });
-  lastShared = JSON.stringify(values);
-  if (JSON.stringify(mine) !== lastShared || !local[EXC_SHARED_FLAG]) await chrome.storage.local.set({ [EXCEPTIONS_KEY]: values, [EXC_SHARED_FLAG]: true });
+// ---------- the user's lists (DECISIONS E20) ----------
+// Shared ("immer"): with the Windows helper one JSON file for all browsers, mirrored into chrome.storage.local;
+// without it only chrome.storage.local. Session ("nur dieses Mal"): chrome.storage.session, for all tabs, until the
+// browser closes.
+const SHARED_KEY = 'shared';
+const SHARED_MERGED_FLAG = 'sharedMerged';
+const SESSION_LISTS_KEY = 'sessionLists';
+
+async function localShared(): Promise<SharedData> {
+  const got = await chrome.storage.local.get([SHARED_KEY, EXCEPTIONS_KEY]);
+  const d = sanitize(got[SHARED_KEY] as SharedData | undefined);
+  const legacy = (got[EXCEPTIONS_KEY] as string[] | undefined) ?? []; // 2.1.0 list: taken over once
+  if (legacy.length) {
+    const merged = sanitize({ ...d, allowed: [...d.allowed, ...legacy] });
+    await chrome.storage.local.set({ [SHARED_KEY]: merged });
+    await chrome.storage.local.remove(EXCEPTIONS_KEY);
+    return merged;
+  }
+  return d;
 }
-chrome.storage.onChanged.addListener((changes, area) => {
-  if (area !== 'local' || !changes[EXCEPTIONS_KEY]) return;
-  const values = (changes[EXCEPTIONS_KEY].newValue as string[] | undefined) ?? [];
-  if (JSON.stringify(values) === lastShared) return; // our own pull
-  lastShared = JSON.stringify(values);
-  void nativeCall({ type: 'exceptions-set', values });
-});
-void nativeHelper().then((h) => { if (h) void pullExceptions(); });
+
+async function getShared(): Promise<SharedData> {
+  const local = await localShared();
+  if (!(await nativeHelper())) return local;
+  const r = await nativeCall<{ ok: boolean; data: SharedData | null }>({ type: 'shared-get' });
+  if (!r?.ok) return local;
+  let data = sanitize(r.data);
+  const { [SHARED_MERGED_FLAG]: merged } = await chrome.storage.local.get(SHARED_MERGED_FLAG);
+  if (!merged) {
+    // first contact of this browser with the shared file: bring its own entries along once
+    const ops: SharedOp[] = [
+      ...local.allowed.filter((v) => !data.allowed.includes(v)).map((value) => ({ op: 'add-allowed' as const, value })),
+      ...local.terms.filter((t) => !data.terms.some((x) => x.value === t.value)).map((t) => ({ op: 'add-term' as const, ...t })),
+      ...local.placeholders.filter((n) => !data.placeholders.includes(n)).map((name) => ({ op: 'add-placeholder' as const, name })),
+    ];
+    if (ops.length) {
+      const w = await nativeCall<{ ok: boolean; data: SharedData }>({ type: 'shared-op', ops });
+      if (w?.ok) data = sanitize(w.data);
+    }
+    await chrome.storage.local.set({ [SHARED_MERGED_FLAG]: true });
+  }
+  await chrome.storage.local.set({ [SHARED_KEY]: data });
+  return data;
+}
+
+async function sharedOps(ops: SharedOp[]): Promise<{ ok: boolean; data: SharedData; error?: string }> {
+  if (await nativeHelper()) {
+    await getShared(); // first-contact merge before the first write
+    const r = await nativeCall<{ ok: boolean; data: SharedData; error?: string }>({ type: 'shared-op', ops });
+    if (!r?.ok) return { ok: false, data: await localShared(), error: r?.error ?? 'helper' };
+    const data = sanitize(r.data);
+    await chrome.storage.local.set({ [SHARED_KEY]: data });
+    return { ok: true, data };
+  }
+  let data = await localShared();
+  for (const op of ops) data = applyOp(data, op);
+  await chrome.storage.local.set({ [SHARED_KEY]: data });
+  return { ok: true, data };
+}
+
+async function sessionLists(): Promise<SharedData> {
+  return sanitize((await S.get(SESSION_LISTS_KEY))[SESSION_LISTS_KEY] as SharedData | undefined);
+}
+async function sessionOps(ops: SharedOp[]): Promise<SharedData> {
+  let data = await sessionLists();
+  for (const op of ops) data = applyOp(data, op);
+  await S.set({ [SESSION_LISTS_KEY]: data });
+  return data;
+}
 
 // ---------- serialize tag-map updates across tabs ----------
 let chain: Promise<unknown> = Promise.resolve();
@@ -122,19 +170,19 @@ function serial<T>(fn: () => Promise<T>): Promise<T> {
   return p;
 }
 
-async function process(tabId: number, text: string, allowOnce: string[] = []): Promise<ProcessResponse> {
+async function process(tabId: number, text: string): Promise<ProcessResponse> {
   const t0 = Date.now();
   const res = await engine<AnalyzeResponse | ErrorResponse>({ target: 'offscreen', type: 'analyze', text });
-  if (await nativeHelper()) await pullExceptions().catch(() => {}); // another browser may have changed them
   if (!res?.ok) return { ok: false, error: res?.error ?? 'engine unavailable' };
+  const [shared, session] = await Promise.all([getShared().catch(() => localShared()), sessionLists()]);
   return serial(async () => {
     const { tagMap } = (await S.get('tagMap')) as { tagMap?: TagMap };
     const map: TagMap = tagMap ?? { byKey: {}, counters: {} };
-    // exceptions ("immer erlauben") live in chrome.storage.local, chosen by the user; plus "Nur dieses Mal" values
-    const stored = ((await chrome.storage.local.get(EXCEPTIONS_KEY))[EXCEPTIONS_KEY] as string[] | undefined) ?? [];
-    const allowed = new Set([...stored, ...allowOnce].map(normalizeValue));
-    const { cleaned, spans } = applyTags(text, res.spans, map, allowed);
-    const result: ProcessResult = { id: crypto.randomUUID(), original: text, cleaned, spans, ms: Date.now() - t0 };
+    // own terms (always + this session) win over the model; allowed values (always + this session) stay readable
+    const spans = mergeSpans(res.spans, findTerms(text, [...shared.terms, ...session.terms]));
+    const allowed = new Set([...shared.allowed, ...session.allowed].map(normalizeValue));
+    const { cleaned, spans: tagged } = applyTags(text, spans, map, allowed);
+    const result: ProcessResult = { id: crypto.randomUUID(), original: text, cleaned, spans: tagged, ms: Date.now() - t0 };
     await S.set({ tagMap: map, [pendingKey(tabId)]: { id: result.id, cleaned } satisfies Pending });
     return { ok: true, result } as const;
   });
@@ -234,7 +282,13 @@ chrome.runtime.onMessage.addListener((msg: ToBackground, sender, sendResponse) =
       return reply(engine<EngineStatus>({ target: 'offscreen', type: 'status' }));
     case 'process':
       if (tabId == null || !isGlass(sender)) return false;
-      return reply(process(tabId, msg.text, Array.isArray(msg.allowOnce) ? msg.allowOnce.slice(0, 200) : []));
+      return reply(process(tabId, msg.text));
+    case 'lists-get':
+      if (!isGlass(sender)) return false;
+      return reply(Promise.all([getShared().catch(() => localShared()), sessionLists()]).then(([shared, session]) => ({ shared, session, helper: !!hello() })));
+    case 'lists-op':
+      if (!isGlass(sender) || !Array.isArray(msg.ops)) return false;
+      return reply(msg.scope === 'session' ? sessionOps(msg.ops.slice(0, 100)).then((data) => ({ ok: true, data })) : sharedOps(msg.ops.slice(0, 100)));
     case 'send':
       if (tabId == null || !isGlass(sender)) return false;
       return reply(deliver(tabId, msg.resultId));
@@ -302,7 +356,7 @@ async function showEnabled(on: boolean) {
   await chrome.action.setIcon({ path: iconSet(on) });
   await chrome.action.setBadgeText({ text: on ? '' : 'AUS' });
   await chrome.action.setBadgeBackgroundColor({ color: '#6f7777' });
-  await chrome.action.setTitle({ title: on ? 'PanzerglassFilter: ein (Klick = aus)' : 'PanzerglassFilter: aus (Klick = ein)' });
+  await chrome.action.setTitle({ title: on ? 'PanzerGlas Filter: ein (Klick = aus)' : 'PanzerGlas Filter: aus (Klick = ein)' });
 }
 async function isEnabled() {
   return ((await chrome.storage.local.get(ENABLED_KEY))[ENABLED_KEY] as boolean | undefined) !== false;

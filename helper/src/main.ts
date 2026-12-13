@@ -1,4 +1,4 @@
-// PanzerglassFilter Dienst: Native Messaging host started by Chrome, Edge or Firefox (one process per browser).
+// PanzerGlas Filter Dienst: Native Messaging host started by Chrome, Edge or Firefox (one process per browser).
 // Runs the same filter engine as the extension, but with native ONNX Runtime and the model from the shared
 // install folder; keeps the shared exceptions; presses a real Enter for browsers without chrome.debugger.
 // Raw text arrives over the browser's private pipe (stdin) and is never written anywhere.
@@ -13,8 +13,9 @@ console.log = console.info = console.debug = console.warn = (...a: unknown[]) =>
 import { env } from '@huggingface/transformers';
 import { createEngine } from '../../src/shared/engine-core.ts';
 import { readFrames, writer } from './protocol.ts';
-import { MODEL_DIR, EXCEPTIONS_FILE } from './paths.ts';
-import { readExceptions, writeExceptions } from './exceptions.ts';
+import { MODEL_DIR, SHARED_FILE, OLD_EXCEPTIONS_FILE } from './paths.ts';
+import { readShared, applySharedOps, importOldExceptions } from './exceptions.ts';
+import type { SharedOp } from '../../src/shared/shared-data.ts';
 import { pressEnter } from './enter-win.ts';
 import { downloadModel, modelPresent } from './download.ts';
 import type { EngineStatus } from '../../src/shared/types.ts';
@@ -26,8 +27,8 @@ type Req =
   | { id: number; type: 'status' }
   | { id: number; type: 'warmup' }
   | { id: number; type: 'analyze'; text: string }
-  | { id: number; type: 'exceptions-get' }
-  | { id: number; type: 'exceptions-set'; values: string[] }
+  | { id: number; type: 'shared-get' }
+  | { id: number; type: 'shared-op'; ops: SharedOp[] }
   | { id: number; type: 'enter' };
 
 async function host() {
@@ -63,11 +64,16 @@ async function host() {
           return { ok: false, error: String((err as Error)?.message ?? err).slice(0, 300) }; // never the text
         }
       }
-      case 'exceptions-get':
-        return { ok: true, values: readExceptions(EXCEPTIONS_FILE) };
-      case 'exceptions-set':
-        if (!Array.isArray(m.values)) return { ok: false, error: 'bad request' };
-        return { ok: true, values: writeExceptions(EXCEPTIONS_FILE, m.values) };
+      case 'shared-get':
+        try { importOldExceptions(SHARED_FILE, OLD_EXCEPTIONS_FILE); } catch { /* read-only folder: report below */ }
+        return { ok: true, data: readShared(SHARED_FILE) };
+      case 'shared-op':
+        if (!Array.isArray(m.ops)) return { ok: false, error: 'bad request' };
+        try {
+          return { ok: true, data: applySharedOps(SHARED_FILE, m.ops.slice(0, 500)) };
+        } catch (err) {
+          return { ok: false, error: `shared file: ${String((err as Error)?.message ?? err).slice(0, 200)}` };
+        }
       case 'enter':
         return pressEnter();
       default:
@@ -86,7 +92,7 @@ const args = process.argv.slice(2);
 if (args.includes('--download-model')) {
   const i = args.indexOf('--progress');
   const progress = i >= 0 ? args[i + 1] : undefined;
-  console.error('PanzerglassFilter: Modell wird heruntergeladen …');
+  console.error('PanzerGlas Filter: Modell wird heruntergeladen …');
   downloadModel(MODEL_DIR, progress, (s) => process.stderr.write(s)).then((ok) => process.exit(ok ? 0 : 1));
 } else if (args.includes('--check')) {
   process.exit(modelPresent(MODEL_DIR) ? 0 : 1);

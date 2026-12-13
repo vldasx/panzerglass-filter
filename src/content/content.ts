@@ -9,10 +9,10 @@ import { readText, norm, selectAll, isEmptyField } from './insert.ts';
 import { STAGE_POLL_MS, ENABLED_KEY, TILE_POS_KEY } from '../shared/config.ts';
 import { isTextControl } from './target.ts';
 
-declare global { interface Window { __panzerglass?: boolean } }
+declare global { interface Window { __panzerglas?: boolean } }
 
-if (!window.__panzerglass) {
-  window.__panzerglass = true;
+if (!window.__panzerglas) {
+  window.__panzerglas = true;
   main();
 }
 
@@ -24,14 +24,14 @@ function main() {
 
   // ---------- probe protocol between frames (coordinates only, never text) ----------
   // A frame resolves a point: if the deepest element is a nested <iframe>, it forwards the point to it.
-  type Probe = { __panzerglassProbe: 1; phase: 'move' | 'drop' | 'clear'; x: number; y: number };
+  type Probe = { __panzerglasProbe: 1; phase: 'move' | 'drop' | 'clear'; x: number; y: number };
   let probedChild: HTMLIFrameElement | null = null;
 
   function forward(frame: HTMLIFrameElement | null, phase: Probe['phase'], x = 0, y = 0) {
     if (!frame?.contentWindow) return;
     const r = frame.getBoundingClientRect();
     const cs = getComputedStyle(frame);
-    const msg: Probe = { __panzerglassProbe: 1, phase, x: x - r.left - parseFloat(cs.borderLeftWidth) - parseFloat(cs.paddingLeft), y: y - r.top - parseFloat(cs.borderTopWidth) - parseFloat(cs.paddingTop) };
+    const msg: Probe = { __panzerglasProbe: 1, phase, x: x - r.left - parseFloat(cs.borderLeftWidth) - parseFloat(cs.paddingLeft), y: y - r.top - parseFloat(cs.borderTopWidth) - parseFloat(cs.paddingTop) };
     frame.contentWindow.postMessage(msg, '*');
   }
 
@@ -60,7 +60,7 @@ function main() {
   if (!isTop) {
     window.addEventListener('message', (e) => {
       const d = e.data as Probe;
-      if (!d || d.__panzerglassProbe !== 1 || e.source !== window.parent) return;
+      if (!d || d.__panzerglasProbe !== 1 || e.source !== window.parent) return;
       if (d.phase === 'clear') { clearProbe(); return; }
       const res = resolvePoint(d.x, d.y, d.phase, null);
       if (d.phase === 'drop') {
@@ -136,13 +136,13 @@ function main() {
     const EXT_ORIGIN = new URL(chrome.runtime.getURL('')).origin;
     const TILE_W = 172, TILE_H = 92, MARGIN = 24; // small pane: bottom right by default, freely movable
 
-    const host = document.createElement('panzerglass-root');
+    const host = document.createElement('panzerglas-root');
     host.style.cssText = 'all:initial !important;position:fixed !important;inset:0 !important;width:0 !important;height:0 !important;z-index:2147483647 !important;';
     const shadow = host.attachShadow({ mode: __DEV__ ? 'open' : 'closed' }); // open only in dev builds, for tests
     const frame = document.createElement('iframe');
     frame.src = chrome.runtime.getURL('glass/glass.html');
     frame.setAttribute('allowtransparency', 'true');
-    frame.setAttribute('title', 'PanzerglassFilter');
+    frame.setAttribute('title', 'PanzerGlas Filter');
     frame.setAttribute('scrolling', 'no');
     const style = document.createElement('style');
     style.textContent = `

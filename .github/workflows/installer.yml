@@ -19,7 +19,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: installer
-          path: build/PanzerglassFilter-Setup-*.exe
+          path: build/PanzerGlasFilter-Setup-*.exe
 
   test-windows:
     needs: build
@@ -34,20 +34,20 @@ jobs:
           $exe = Get-ChildItem setup\*.exe | Select-Object -First 1
           $t = Measure-Command { Start-Process -Wait -FilePath $exe.FullName -ArgumentList '/S' }
           "install: $([int]$t.TotalSeconds) s"
-          Get-ChildItem -Recurse 'C:\Program Files\PanzerglassFilter\model' | Select-Object FullName, Length
-          foreach ($k in 'HKLM:\Software\Google\Chrome\NativeMessagingHosts\com.miletin.panzerglass_filter',
-                         'HKLM:\Software\Microsoft\Edge\NativeMessagingHosts\com.miletin.panzerglass_filter',
-                         'HKLM:\Software\Mozilla\NativeMessagingHosts\com.miletin.panzerglass_filter',
-                         'HKLM:\Software\WOW6432Node\Google\Chrome\NativeMessagingHosts\com.miletin.panzerglass_filter') {
+          Get-ChildItem -Recurse 'C:\Program Files\PanzerGlas Filter\model' | Select-Object FullName, Length
+          foreach ($k in 'HKLM:\Software\Google\Chrome\NativeMessagingHosts\com.gangrunterrechts.panzerglas_filter',
+                         'HKLM:\Software\Microsoft\Edge\NativeMessagingHosts\com.gangrunterrechts.panzerglas_filter',
+                         'HKLM:\Software\Mozilla\NativeMessagingHosts\com.gangrunterrechts.panzerglas_filter',
+                         'HKLM:\Software\WOW6432Node\Google\Chrome\NativeMessagingHosts\com.gangrunterrechts.panzerglas_filter') {
             $v = (Get-ItemProperty $k).'(default)'; "$k = $v"; if (-not (Test-Path $v)) { throw "missing $v" }
           }
       - name: Helper with the real model, started like a browser does
         shell: pwsh
-        run: '& "C:\Program Files\PanzerglassFilter\dienst\panzerglass-dienst.exe" installer\ci\smoke-installed.mjs'
+        run: '& "C:\Program Files\PanzerGlas Filter\dienst\panzerglas-dienst.exe" installer\ci\smoke-installed.mjs'
       - name: Silent uninstall
         shell: pwsh
         run: |
-          Start-Process -Wait -FilePath 'C:\Program Files\PanzerglassFilter\Deinstallieren.exe' -ArgumentList '/S','_?=C:\Program Files\PanzerglassFilter'
-          if (Test-Path 'C:\Program Files\PanzerglassFilter\dienst') { throw 'still installed' }
-          if (Test-Path 'HKLM:\Software\Google\Chrome\NativeMessagingHosts\com.miletin.panzerglass_filter') { throw 'registry left' }
+          Start-Process -Wait -FilePath 'C:\Program Files\PanzerGlas Filter\Deinstallieren.exe' -ArgumentList '/S','_?=C:\Program Files\PanzerGlas Filter'
+          if (Test-Path 'C:\Program Files\PanzerGlas Filter\dienst') { throw 'still installed' }
+          if (Test-Path 'HKLM:\Software\Google\Chrome\NativeMessagingHosts\com.gangrunterrechts.panzerglas_filter') { throw 'registry left' }
           'uninstalled'

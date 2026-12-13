@@ -1,9 +1,9 @@
 {
   "manifest_version": 3,
-  "name": "PanzerglassFilter",
+  "name": "PanzerGlas Filter",
   "version": "2.1.0",
   "description": "Anonymisiert Text lokal, bevor er ein Eingabefeld im Web erreicht.",
-  "author": "Miletin software",
+  "author": "Software house - Gang runter, rechts.",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAnfYn5rWJcbnOHqRSH1jYVXRgTHOeJF6kgOaC8Jcecfv7ow8ITIqB1Lh01tw8Yl01k/qyPzErPP3KOvhSKr3zfkDCQO+UYirCsthKrTET/YsBGIZ64SsVVLL3OicDHCUyMyFaQdR6O+FTlnvK2wt2J6/2Hla4oV+zpzLwm2bNhGW1Vj0Q9HOQ/iu7WapgSCZ19J3ekp4OjDtwVsTRB8ne/73NGsG6FS2+D9X42LMK0ROFclNw2gaeb1bXbGlyXrzRZreFdReaQOHviIZ4XMVHqk7KH+lLU/hgvjWq8CELFmmVCBMOp+yNH9DS2oLSoZBbsXhCAM8Z1/sKN8RqErhluQIDAQAB",
   "icons": {
     "16": "icons/on-16.png",
@@ -12,7 +12,7 @@
     "128": "icons/on-128.png"
   },
   "action": {
-    "default_title": "PanzerglassFilter: ein (Klick = aus)",
+    "default_title": "PanzerGlas Filter: ein (Klick = aus)",
     "default_icon": {
       "16": "icons/on-16.png",
       "32": "icons/on-32.png",

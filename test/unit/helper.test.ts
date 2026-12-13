@@ -1,9 +1,9 @@
-// Native Messaging host (PanzerglassFilter Dienst): framing, hello, exceptions, model-missing, Enter outside Windows.
+// Native Messaging host (PanzerGlas Filter Dienst): framing, hello, exceptions, model-missing, Enter outside Windows.
 // Needs `node scripts/build-helper.mjs` first (npm test does it).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { mkdtempSync, readFileSync, existsSync } from 'node:fs';
+import { mkdtempSync, readFileSync, existsSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { encode, readFrames } from '../../helper/src/protocol.ts';
@@ -13,12 +13,12 @@ const main = join(import.meta.dirname, '../../dist-helper/dienst/main.mjs');
 function startHost() {
   const root = mkdtempSync(join(tmpdir(), 'pg-root-'));
   const data = mkdtempSync(join(tmpdir(), 'pg-data-'));
-  const p = spawn(process.execPath, [main], { env: { ...process.env, PANZERGLASS_ROOT: root, PANZERGLASS_DATA: data }, stdio: ['pipe', 'pipe', 'pipe'] });
+  const p = spawn(process.execPath, [main], { env: { ...process.env, PANZERGLAS_ROOT: root, PANZERGLAS_DATA: data }, stdio: ['pipe', 'pipe', 'pipe'] });
   const waiting = new Map<number, (r: any) => void>();
   readFrames(p.stdout, (m: any) => { if (m.id != null) { waiting.get(m.id)?.(m.res); waiting.delete(m.id); } }, () => {});
   let seq = 0;
   const call = (msg: object) => new Promise<any>((resolve) => { const id = ++seq; waiting.set(id, resolve); p.stdin.write(encode({ id, ...msg })); });
-  return { p, call, data };
+  return { p, call, data, root };
 }
 
 test('helper: hello, status without model, analyze refuses without model', { skip: !existsSync(main) }, async () => {
@@ -33,14 +33,22 @@ test('helper: hello, status without model, analyze refuses without model', { ski
   } finally { p.kill(); }
 });
 
-test('helper: shared exceptions round trip to the data folder', { skip: !existsSync(main) }, async () => {
-  const { p, call, data } = startHost();
+test('helper: shared lists in <root>\\daten, old %APPDATA% exceptions imported once', { skip: !existsSync(main) }, async () => {
+  const { p, call, data, root } = startHost();
   try {
-    assert.equal((await call({ type: 'exceptions-get' })).values, null);
-    const set = await call({ type: 'exceptions-set', values: ['max mustermann', 'max mustermann', 'berlin'] });
-    assert.deepEqual(set.values, ['max mustermann', 'berlin']);
-    assert.deepEqual((await call({ type: 'exceptions-get' })).values, ['max mustermann', 'berlin']);
-    assert.deepEqual(JSON.parse(readFileSync(join(data, 'ausnahmen.json'), 'utf8')).values, ['max mustermann', 'berlin']);
+    writeFileSync(join(data, 'ausnahmen.json'), JSON.stringify({ version: 1, values: ['berlin'] }));
+    assert.deepEqual((await call({ type: 'shared-get' })).data, { allowed: ['berlin'], terms: [], placeholders: [] });
+    const r = await call({ type: 'shared-op', ops: [
+      { op: 'add-term', value: 'Projekt Adler', label: 'projekt' },
+      { op: 'add-placeholder', name: 'projekt' },
+      { op: 'remove-allowed', value: 'Berlin' },
+    ] });
+    assert.deepEqual(r.data, { allowed: [], terms: [{ value: 'projekt adler', label: 'PROJEKT' }], placeholders: ['PROJEKT'] });
+    const file = JSON.parse(readFileSync(join(root, 'daten', 'gemeinsam.json'), 'utf8'));
+    assert.equal(file.version, 2);
+    assert.deepEqual(file.terms, [{ value: 'projekt adler', label: 'PROJEKT' }]);
+    // the deleted old exception is not imported again
+    assert.deepEqual((await call({ type: 'shared-get' })).data.allowed, []);
   } finally { p.kill(); }
 });
 

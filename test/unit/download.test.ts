@@ -49,7 +49,7 @@ test('download: all files, checksum checked, resume after a cut, progress file f
   try {
     const code = await new Promise<number | null>((resolve) => {
       const p = spawn(process.execPath, [main, '--download-model', '--progress', progress], {
-        env: { ...process.env, PANZERGLASS_ROOT: root, PANZERGLASS_HF_MIRROR: `http://127.0.0.1:${port}` }, stdio: 'ignore' });
+        env: { ...process.env, PANZERGLAS_ROOT: root, PANZERGLAS_HF_MIRROR: `http://127.0.0.1:${port}` }, stdio: 'ignore' });
       p.on('exit', resolve);
     });
     assert.equal(code, 0);
@@ -58,7 +58,7 @@ test('download: all files, checksum checked, resume after a cut, progress file f
     assert.equal(readFileSync(join(dir, 'config.json'), 'utf8'), '{"id2label":{"0":"O"}}');
     assert.ok(ranges >= 1, 'resumed with Range');
     assert.match(readFileSync(progress, 'utf16le'), /^END 1100 Modell vollständig/);
-    const check = await new Promise<number | null>((resolve) => spawn(process.execPath, [main, '--check'], { env: { ...process.env, PANZERGLASS_ROOT: root } }).on('exit', resolve));
+    const check = await new Promise<number | null>((resolve) => spawn(process.execPath, [main, '--check'], { env: { ...process.env, PANZERGLAS_ROOT: root } }).on('exit', resolve));
     assert.equal(check, 0);
   } finally { srv.close(); }
 });
