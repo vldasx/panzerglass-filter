@@ -699,7 +699,7 @@ document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !markPop
 document.title = APP_FULL_NAME;
 document.querySelectorAll('#tileName, .eng-name').forEach((n) => { n.textContent = APP_NAME; });
 document.querySelectorAll('#tileSub, .eng-sub').forEach((n) => { n.textContent = APP_SUBTITLE; });
-$('tileVer').textContent = APP_VERSION;
+document.querySelectorAll('.tile-ver').forEach((v) => { v.textContent = APP_VERSION; });
 
 // dev builds only: lets the E2E test stage a seeded result without running the model
 if (__DEV__) (window as unknown as { __pgStage?: () => Promise<void> }).__pgStage = () => (ui.last && state === 'editing' ? stageInField(ui.last) : Promise.resolve());
