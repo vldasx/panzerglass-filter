@@ -71,6 +71,9 @@ export type GlassToParent =
   | { gs: 1; type: 'tip'; open: boolean }
   /** Große Änderung 1: lift the pane above the target field (on) or back to the full overlay (off) */
   | { gs: 1; type: 'stage'; on: boolean }
+  /** the lifted pane: moved / resized by the user (pixel steps) */
+  | { gs: 1; type: 'staged-move'; dx: number; dy: number }
+  | { gs: 1; type: 'staged-resize'; dw: number; dh: number }
 
   | { gs: 1; type: 'ready' };
 

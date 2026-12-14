@@ -116,7 +116,14 @@ function setStatus(text: string, error = false) {
 const HINT_EDIT = 'Enter = neue Zeile · Wörter markieren = eigener Platzhalter · Esc = schließen';
 const HINT_STAGED = 'Der gefilterte Text steht im Feld darunter: dort senden. Zum Bearbeiten hier auf den Text klicken.';
 
+let enginePoll = 0;
 function renderEngine() {
+  // messages can get lost (Firefox restarts its background page): ask again while the loader is up
+  if ((engine.state === 'loading' || engine.state === 'idle') && (state === 'editing' || state === 'staged')) {
+    if (!enginePoll) enginePoll = window.setInterval(() => {
+      bg<EngineStatus>({ target: 'background', type: 'engine-status' }).then((s) => { if (s) { engine = s; renderEngine(); } }).catch(() => {});
+    }, 1500);
+  } else if (enginePoll) { clearInterval(enginePoll); enginePoll = 0; }
   const show = (state === 'editing' || state === 'staged') && (engine.state === 'loading' || engine.state === 'error');
   loader.hidden = !show || (engine.state === 'loading' && engine.progress >= 1);
   if (engine.state === 'error') {
@@ -250,6 +257,7 @@ async function filterNow(): Promise<ProcessResult | null> {
     const res = await bg<ProcessResponse>({ target: 'background', type: 'process', text });
     if (seq !== liveSeq || readEditor() !== text) return null; // typed on meanwhile: a newer run follows
     if (!res?.ok) { setStatus(`Text konnte nicht gefiltert werden: ${res?.error ?? 'keine Antwort'}`, true); return null; }
+    if (engine.state !== 'ready') { engine = { state: 'ready', progress: 1 }; renderEngine(); }
     ui.last = res.result;
     ui.draft = text;
     save();
@@ -275,8 +283,26 @@ function openPanel() {
   bg<EngineStatus>({ target: 'background', type: 'engine-status' }).then((s) => { if (s) { engine = s; renderEngine(); } }).catch(() => {});
 }
 
+/** ✕ / Esc. While the filtered text waits in the site's field it stays there (the user sends it on the site). */
 function collapse() {
-  if (state === 'staged') void unstage(); // close without sending: take the staged text out of the field again
+  if (state === 'staged') { keepStaged(); return; }
+  closePanel();
+}
+/** Extension switched off: close without sending and take a staged text out of the field again. */
+function forceClose() {
+  if (state === 'staged') void unstage();
+  closePanel();
+}
+function keepStaged() {
+  const result = ui.last;
+  if (result) ui.history.push({ original: result.original, cleaned: result.cleaned, spans: result.spans, sentAt: Date.now() });
+  ui.draft = ''; ui.last = null;
+  editor.replaceChildren();
+  renderedSig = '';
+  closePanel();
+  flashTile('Text steht im Feld ✓', 2500);
+}
+function closePanel() {
   save(true);
   closeAllow(); closeMark();
   panel.style.removeProperty('--dx'); panel.style.removeProperty('--dy');
@@ -336,7 +362,7 @@ window.addEventListener('message', (e) => {
     if (tipFor) placeTip(tipFor);
   } else if (m.type === 'force-close') {
     closeAllow(); closeMark();
-    if (state !== 'idle' && state !== 'targeting') collapse();
+    if (state !== 'idle' && state !== 'targeting') forceClose();
   }
 });
 
@@ -435,20 +461,70 @@ document.addEventListener('keydown', (e) => {
 closeBtn.addEventListener('click', collapse);
 
 let moving: { x: number; y: number; dx: number; dy: number } | null = null;
+// lifted above the site's field the iframe itself moves: report screen-coordinate steps to the parent
+let stagedMove: { sx: number; sy: number } | null = null;
 handle.addEventListener('pointerdown', (e) => {
-  if ((e.target as HTMLElement).closest('button') || state === 'staged') return;
+  if ((e.target as HTMLElement).closest('button')) return;
   handle.setPointerCapture(e.pointerId);
+  if (state === 'staged') { stagedMove = { sx: e.screenX, sy: e.screenY }; return; }
   const dx = parseFloat(panel.style.getPropertyValue('--dx')) || 0;
   const dy = parseFloat(panel.style.getPropertyValue('--dy')) || 0;
   moving = { x: e.clientX, y: e.clientY, dx, dy };
 });
 handle.addEventListener('pointermove', (e) => {
+  if (stagedMove) {
+    toParent({ gs: 1, type: 'staged-move', dx: e.screenX - stagedMove.sx, dy: e.screenY - stagedMove.sy });
+    stagedMove = { sx: e.screenX, sy: e.screenY };
+    return;
+  }
   if (!moving) return;
   panel.style.setProperty('--dx', `${moving.dx + e.clientX - moving.x}px`);
   panel.style.setProperty('--dy', `${moving.dy + e.clientY - moving.y}px`);
   reportPanelRect();
 });
-handle.addEventListener('pointerup', () => { moving = null; });
+handle.addEventListener('pointerup', () => { moving = null; stagedMove = null; });
+
+// resize: grip bottom right. Big pane: its size (top left corner stays), remembered; lifted pane: the iframe.
+const PANEL_SIZE_KEY = 'panelSize';
+let sizing: { sx: number; sy: number; w: number; h: number; dx: number; dy: number } | null = null;
+const grip = $('grip');
+function applyPanelSize(w: number, h: number) {
+  panel.style.width = `${Math.min(Math.max(360, w), window.innerWidth - 16)}px`;
+  panel.style.height = `${Math.min(Math.max(220, h), window.innerHeight - 16)}px`;
+}
+grip.addEventListener('pointerdown', (e) => {
+  e.preventDefault(); e.stopPropagation();
+  grip.setPointerCapture(e.pointerId);
+  const r = panel.getBoundingClientRect();
+  sizing = { sx: e.screenX, sy: e.screenY, w: r.width, h: r.height,
+    dx: parseFloat(panel.style.getPropertyValue('--dx')) || 0, dy: parseFloat(panel.style.getPropertyValue('--dy')) || 0 };
+});
+grip.addEventListener('pointermove', (e) => {
+  if (!sizing) return;
+  const ddx = e.screenX - sizing.sx, ddy = e.screenY - sizing.sy;
+  if (state === 'staged') {
+    toParent({ gs: 1, type: 'staged-resize', dw: ddx, dh: ddy });
+    sizing.sx = e.screenX; sizing.sy = e.screenY;
+    return;
+  }
+  applyPanelSize(sizing.w + ddx, sizing.h + ddy);
+  const r = panel.getBoundingClientRect();
+  // the panel is centred: shift it by half the growth so the top left corner stays put
+  panel.style.setProperty('--dx', `${sizing.dx + (r.width - sizing.w) / 2}px`);
+  panel.style.setProperty('--dy', `${sizing.dy + (r.height - sizing.h) / 2}px`);
+  reportPanelRect();
+});
+grip.addEventListener('pointerup', () => {
+  if (sizing && state === 'editing') {
+    const r = panel.getBoundingClientRect();
+    void chrome.storage.local.set({ [PANEL_SIZE_KEY]: { w: Math.round(r.width), h: Math.round(r.height) } });
+  }
+  sizing = null;
+});
+void chrome.storage.local.get(PANEL_SIZE_KEY).then((o) => {
+  const v = o[PANEL_SIZE_KEY] as { w: number; h: number } | undefined;
+  if (v && typeof v.w === 'number' && typeof v.h === 'number') applyPanelSize(v.w, v.h);
+});
 window.addEventListener('resize', () => { if (state === 'editing') reportPanelRect(); });
 panel.addEventListener('animationend', () => { if (state === 'editing') reportPanelRect(); });
 
@@ -474,7 +550,13 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, text?: string, cls?: 
   if (cls) n.className = cls;
   return n;
 }
-function fillTip(kind: 'info' | 'help') {
+function fillTip(kind: 'info' | 'help' | 'lists') {
+  tip.classList.toggle('wide', kind === 'lists');
+  if (kind === 'lists') {
+    tipBody.replaceChildren(el('h3', 'Eigene Listen'));
+    void renderLists();
+    return;
+  }
   if (kind === 'help') {
     const ol = el('ol');
     ol.append(...HELP.map((t) => el('li', t)));
@@ -491,15 +573,15 @@ function fillTip(kind: 'info' | 'help') {
   const ul = el('ul');
   ul.append(...ABOUT.standards.map((t) => el('li', t)));
   tipBody.replaceChildren(el('h3', `${APP_FULL_NAME} · ${ABOUT.vendor}`), dl, el('div', 'Ausgelegt nach', 'note'), ul);
-  void renderLists();
 }
 /** "i" bubble: the user's lists; every entry can be allowed or deleted. */
 async function renderLists() {
   const lists = await getLists().catch(() => null);
   tipBody.querySelector('.exc')?.remove();
   if (!lists) return;
-  const box = el('div', undefined, 'exc');
-  box.append(el('div', lists.helper ? 'Eigene Listen · gemeinsam für alle Browser (Programmordner)' : 'Eigene Listen · nur in diesem Browser', 'note'));
+  if (tipFor?.dataset.tip !== 'lists') return;
+  const box = el('div', undefined, 'exc top');
+  box.append(el('div', lists.helper ? 'Gemeinsam für alle Browser (Programmordner).' : 'Nur in diesem Browser (ohne Windows-Programm).', 'note'));
   const after = async (scope: 'shared' | 'session', ops: SharedOp[]) => {
     await listsOp(scope, ops).catch(() => null);
     void renderLists();
@@ -537,6 +619,7 @@ async function renderLists() {
   const sessionRows = [...s.allowed, ...s.terms, ...s.placeholders];
   if (sessionRows.length) section('Nur bis zum Schließen des Browsers', sessionRows, '');
   tipBody.append(box);
+  if (tipFor && !tip.hidden) placeTip(tipFor); // taller now: keep it inside the window
 }
 function placeTip(btn: HTMLElement) {
   const b = btn.getBoundingClientRect();
@@ -570,7 +653,7 @@ document.querySelectorAll<HTMLElement>('.mark[data-tip]').forEach((btn) => {
     closeTip();
     tipFor = btn;
     btn.setAttribute('aria-expanded', 'true');
-    fillTip(btn.dataset.tip as 'info' | 'help');
+    fillTip(btn.dataset.tip as 'info' | 'help' | 'lists');
     tip.hidden = false;
     tip.style.visibility = 'hidden'; // shown once placed
     if (state === 'idle') toParent({ gs: 1, type: 'tip', open: true }); // parent enlarges the iframe; we place after resize

@@ -196,7 +196,7 @@ Umsetzung von E17. Ein `PanzerGlasFilter-Setup-2.1.0.exe` (NSIS, Deutsch, ca. 50
 | `Anleitung.html` | die Klicks zum Einschalten der Erweiterung pro Browser |
 
 - **Zugriff auf das Modell: Native Messaging.** Eine Erweiterung darf keine beliebigen Dateien lesen. Der Installer meldet den Dienst als
-  Native-Messaging-Host `com.gangrunterrechts.panzerglas_filter` an (Registry, 64- und 32-Bit-Ansicht): Google-Schlüssel (Chrome, Opera),
+  Native-Messaging-Host `com.zgnsoftware.panzerglas_filter` an (Registry, 64- und 32-Bit-Ansicht): Google-Schlüssel (Chrome, Opera),
   Edge-Schlüssel, Mozilla-Schlüssel (Firefox). Der Browser startet den Dienst selbst und spricht über eine private Pipe mit ihm;
   kein Port, kein Netzwerk. Der Dienst lädt nie etwas aus dem Netz (`allowRemoteModels = false`).
 - **Dieselbe Engine.** `src/shared/engine-core.ts` enthält Laden + Analyse; das Offscreen-Dokument nutzt es mit WASM, der Dienst mit
@@ -212,7 +212,7 @@ Umsetzung von E17. Ein `PanzerGlasFilter-Setup-2.1.0.exe` (NSIS, Deutsch, ca. 50
 - **Echtes Enter ohne `chrome.debugger` (Firefox):** Der Dienst drückt Enter über `SendInput`, aber nur, wenn das Vordergrundfenster
   einem seiner Elternprozesse gehört (dem Browser, der ihn gestartet hat). Der Dienst tippt nie Text.
 - **Firefox:** `dist-firefox/` (gleicher Code, Hintergrundskript statt Service Worker, ohne `offscreen`/`debugger`,
-  ID `panzerglas-filter@gang-runter-rechts`). Vorläufig als temporäres Add-on; filtert seit E21 auch ohne Dienst.
+  ID `panzerglas-filter@zgn-software`). Vorläufig als temporäres Add-on; filtert seit E21 auch ohne Dienst.
 - **Chrome/Edge/Opera:** Ohne Web Store darf ein Installer auf einem privaten Windows-Rechner keine Erweiterung selbst einspielen;
   daher „Entpackte Erweiterung laden“ aus `erweiterung\chrome`. Mit Web-Store-Eintrag kann der Installer sie später per Registry anbieten.
 - **Ein Dienst pro Browser:** Jeder offene Browser startet seinen eigenen Prozess, der das Modell einmal in den Speicher lädt (ca. 0,3–0,6 GB).
@@ -236,8 +236,8 @@ Umsetzung von E17. Ein `PanzerGlasFilter-Setup-2.1.0.exe` (NSIS, Deutsch, ca. 50
 ## E20 — Runde Dezember 2026: Knopf statt Enter, Filtern beim Tippen, eigene Listen
 
 - **Name:** „PanzerGlas Filter“ (Glas = Scheibe, nicht Glass = Becher auf Englisch); Herausgeber
-  „Software house - Gang runter, rechts.“. Native-Messaging-Name `com.gangrunterrechts.panzerglas_filter`,
-  Firefox-ID `panzerglas-filter@gang-runter-rechts`, Installationsordner `C:\Program Files\PanzerGlas Filter`.
+  „ZGN Software“. Native-Messaging-Name `com.zgnsoftware.panzerglas_filter`,
+  Firefox-ID `panzerglas-filter@zgn-software`, Installationsordner `C:\Program Files\PanzerGlas Filter`.
 - **Enter in der Scheibe = neue Zeile.** Übernommen wird mit dem Knopf unten rechts „Filterung fertig · übernehmen“
   (ist der Text seit dem letzten Filtern geändert: „Filtern und übernehmen“). Danach steht der gefilterte Text im Feld
   der Website und die Scheibe rückt nach oben wie bisher (STAGED); gesendet wird mit dem Knopf der Website.
@@ -279,6 +279,19 @@ Umsetzung von E17. Ein `PanzerGlasFilter-Setup-2.1.0.exe` (NSIS, Deutsch, ca. 50
 - Stellen: `package.json` (daraus Installer und Dateinamen), `manifest.json`, `src/shared/about.ts`, `helper/src/main.ts`,
   `installer/files/Anleitung.html`, README, SPEC.
 - 2.1.1: ohne `debugger` (E22), Kontaktadresse.
+
+## E24 — Runde 2.2.0
+
+- Herausgeber „ZGN Software“; Native-Messaging-Name `com.zgnsoftware.panzerglas_filter`, Firefox-ID `panzerglas-filter@zgn-software`
+  (vor der ersten Einreichung bei Mozilla geändert; danach bleibt die ID fest).
+- ✕/Esc, während der gefilterte Text im Feld der Website steht: Der Text bleibt dort, die Scheibe geht zu, der Eintrag kommt in den Verlauf.
+  Nur das Ausschalten der Erweiterung nimmt ihn wieder heraus.
+- Die gehobene Scheibe liegt nie mehr über dem Feld (vorher bis auf die letzten 76 px), lässt sich verschieben (oberer Rand) und in der
+  Größe ändern (Ecke unten rechts). Die große Scheibe ebenso; ihre Größe wird gespeichert.
+- Eigene Listen haben ein eigenes Symbol (Liste, unter „i“ und „?“) und eine eigene, scrollbare Blase; „i“ zeigt nur noch die Info.
+  Die kleine Scheibe ist dafür 112 px hoch.
+- Die Scheibe fragt den Modellzustand alle 1,5 s nach, solange „Modell wird geladen“ steht (Firefox kann Meldungen der
+  Hintergrundseite verlieren); ein erfolgreiches Filtern gilt als „bereit“.
 
 ## Bekannte Einschränkungen / auf echten Websites zu prüfen
 

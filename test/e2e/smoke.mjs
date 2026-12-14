@@ -59,7 +59,7 @@ async function dragTo(selector, frameSelector) {
   });
   if (!tileBox) throw new Error('no host');
   const vp = page.viewportSize();
-  // 172×92 px tile, 24px from the bottom right corner (grab it away from the ✕ and the i/? rail)
+  // 172×112 px tile, 24px from the bottom right corner (grab it away from the ✕ and the i/? rail)
   const start = { x: vp.width - 24 - 90, y: vp.height - 24 - 40 };
   let target;
   if (frameSelector) {
@@ -173,6 +173,13 @@ check('changed text → button filters first', !label2.includes('Filterung ferti
   await page.waitForTimeout(500);
   const sess = await sw.evaluate(() => chrome.storage.session.get('sessionLists').then((o) => o.sessionLists));
   check('"Nur dieses Mal" keeps the word for this browser session', sess?.terms?.length === 1 && sess.terms[0].value === 'from' && sess.terms[0].label === 'ORT_ALT', JSON.stringify(sess));
+  await glass().evaluate(() => document.querySelector('.panel-rail .mark[data-tip=lists]').click());
+  await page.waitForTimeout(500);
+  const lists = await glass().evaluate(() => { const t = document.getElementById('tip'); const r = t.getBoundingClientRect(); return { hidden: t.hidden, text: t.textContent, inside: r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 }; });
+  check('list symbol opens the lists bubble, inside the window', !lists.hidden && lists.text.includes('ORT_ALT') && lists.inside, JSON.stringify({ ...lists, text: lists.text.slice(0, 80) }));
+  const info = await glass().evaluate(() => { document.querySelector('.panel-rail .mark[data-tip=info]').click(); return new Promise((r) => setTimeout(() => r(document.getElementById('tip').textContent), 300)); });
+  check('"i" shows only the info', !info.includes('ORT_ALT') && info.includes('ZGN Software'), info.slice(0, 80));
+  await glass().evaluate(() => document.querySelector('.panel-rail .mark[data-tip=info]').click());
 }
 await glass().locator('#review').press('Escape');
 await page.waitForTimeout(300);
@@ -212,6 +219,20 @@ async function stagedSetup(selector) {
   const st = await stagedSetup('#btnarea');
   check('staged: text already in the site field', st.value === cleaned, JSON.stringify(st));
   check('staged: pane lifted, site usable', st.state === 'staged' && st.mode === 'staged', JSON.stringify(st));
+  {
+    const before = await page.evaluate(() => { const r = document.querySelector('panzerglas-root').shadowRoot.querySelector('iframe').getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; });
+    const g = glass();
+    const hb = await g.locator('#handle').boundingBox();
+    await page.mouse.move(hb.x + 100, hb.y + 10); await page.mouse.down();
+    for (let i = 1; i <= 5; i++) await page.mouse.move(hb.x + 100 - 8 * i, hb.y + 10 + 6 * i);
+    await page.mouse.up(); await page.waitForTimeout(200);
+    const gb = await g.locator('#grip').boundingBox();
+    await page.mouse.move(gb.x + 9, gb.y + 9); await page.mouse.down();
+    for (let i = 1; i <= 5; i++) await page.mouse.move(gb.x + 9 - 10 * i, gb.y + 9 - 4 * i);
+    await page.mouse.up(); await page.waitForTimeout(200);
+    const after = await page.evaluate(() => { const r = document.querySelector('panzerglas-root').shadowRoot.querySelector('iframe').getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; });
+    check('staged: lifted pane can be moved and resized', Math.abs(after.x - (before.x - 40)) < 3 && Math.abs(after.y - (before.y + 30)) < 3 && Math.abs(after.w - (before.w - 50)) < 3 && Math.abs(after.h - (before.h - 20)) < 3, JSON.stringify({ before, after }));
+  }
   await page.locator('#sendbtn').click();
   await page.waitForTimeout(800);
   const log = await page.locator('#log').innerText();
@@ -236,7 +257,7 @@ async function stagedSetup(selector) {
   await page.waitForTimeout(500);
   const v = await page.evaluate(() => document.getElementById('forminput').value);
   const state = await glass().evaluate(() => document.body.classList[0]);
-  check('staged: Esc → field emptied, idle', v === '' && state === 'idle', JSON.stringify({ v, state }));
+  check('staged: Esc → text stays in the field, idle', v === cleaned && state === 'idle', JSON.stringify({ v, state }));
 }
 
 {
@@ -264,7 +285,7 @@ async function stagedSetup(selector) {
   await page.waitForTimeout(600);
   const at = await iframeBox();
   const saved = await sw.evaluate(() => chrome.storage.local.get('tilePos').then((o) => o.tilePos));
-  check('small pane stays where it was dropped (no field there)', Math.abs(at.x - (vp.width - 24 - 172 - 500)) < 4 && Math.abs(at.y - (vp.height - 24 - 92 - 250)) < 4 && Math.abs(saved.x - at.x) < 2, JSON.stringify({ at, saved }));
+  check('small pane stays where it was dropped (no field there)', Math.abs(at.x - (vp.width - 24 - 172 - 500)) < 4 && Math.abs(at.y - (vp.height - 24 - 112 - 250)) < 4 && Math.abs(saved.x - at.x) < 2, JSON.stringify({ at, saved }));
   await page.reload();
   await page.waitForTimeout(800);
   const at2 = await iframeBox();

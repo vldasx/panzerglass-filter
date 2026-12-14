@@ -6,7 +6,7 @@
   --text: #0f2226;
   --muted: rgba(14, 48, 50, 0.72);
   --tile-w: 172px;
-  --tile-h: 92px;
+  --tile-h: 112px;
   --del: #c62828;
   --tag: #1b7f3b;
   --tag-bg: rgba(46, 160, 67, 0.14);
@@ -31,6 +31,9 @@ html, body { margin: 0; height: 100%; background: transparent; overflow: hidden;
 .rail { position: absolute; right: 0; top: 0; bottom: 0; width: 40px; display: flex; flex-direction: column; align-items: center; padding-top: 4px; z-index: 2; }
 .tile .rail { padding-top: 2px; }
 .tile .mark { height: 24px; font-size: 16px; }
+.mark .ico { width: 17px; height: 15px; filter: drop-shadow(0 1px 1px rgba(0,50,55,.5)); }
+.panel-rail .mark .ico { width: 21px; height: 18px; }
+.tile .mark .ico { width: 14px; height: 12px; }
 .tile-ver { margin-top: auto; padding-bottom: 5px; font: 600 9.5px/1 system-ui, sans-serif; letter-spacing: .04em; color: rgba(255,255,255,.95);
   text-shadow: 0 0 1px rgba(255,255,255,.95), 0 1px 2px rgba(0,50,55,.55); pointer-events: none; }
 .mark { all: unset; cursor: pointer; width: 40px; height: 40px; display: flex; align-items: center; justify-content: center;
@@ -184,3 +187,13 @@ body.sending .panel { animation: fly .28s ease-in forwards; }
 .exc-row .exc-allow { all: unset; cursor: pointer; color: #1f6f78; font-size: 12px; font-weight: 600; padding: 0 4px; }
 .exc-row .exc-tag { color: var(--tag); font-weight: 600; }
 .exc-row .exc-btns { display: flex; gap: 2px; flex: none; }
+
+/* resize grip bottom right */
+.grip { position: absolute; right: 0; bottom: 0; width: 18px; height: 18px; cursor: nwse-resize; z-index: 3;
+  background: linear-gradient(135deg, transparent 50%, rgba(31,111,120,.55) 50%, rgba(31,111,120,.55) 58%, transparent 58%,
+              transparent 70%, rgba(31,111,120,.55) 70%, rgba(31,111,120,.55) 78%, transparent 78%); }
+body.staged .handle { cursor: move; }
+/* lists bubble: wide enough for entries, scrolls when long */
+.tip.wide { width: 340px; }
+.tip.wide #tipBody { max-height: min(70vh, 520px); overflow: auto; padding-right: 4px; }
+.exc.top { margin-top: 0; border-top: 0; padding-top: 0; }

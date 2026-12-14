@@ -19,8 +19,8 @@ ManifestDPIAware true
   !define VERSION "0.0.0"
 !endif
 !define APP "PanzerGlas Filter"
-!define PUBLISHER "Software house - Gang runter, rechts."
-!define HOST "com.gangrunterrechts.panzerglas_filter"
+!define PUBLISHER "ZGN Software"
+!define HOST "com.zgnsoftware.panzerglas_filter"
 !define UNINST "Software\Microsoft\Windows\CurrentVersion\Uninstall\PanzerGlas Filter"
 
 Name "${APP} ${VERSION}"

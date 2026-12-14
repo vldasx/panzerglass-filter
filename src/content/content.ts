@@ -134,7 +134,7 @@ function main() {
   // ---------- top frame: the glass iframe ----------
   function mountGlass() {
     const EXT_ORIGIN = new URL(chrome.runtime.getURL('')).origin;
-    const TILE_W = 172, TILE_H = 92, MARGIN = 24; // small pane: bottom right by default, freely movable
+    const TILE_W = 172, TILE_H = 112, MARGIN = 24; // small pane: bottom right by default, freely movable
 
     const host = document.createElement('panzerglas-root');
     host.style.cssText = 'all:initial !important;position:fixed !important;inset:0 !important;width:0 !important;height:0 !important;z-index:2147483647 !important;';
@@ -255,20 +255,19 @@ function main() {
     // A field that grew tall with the text is partly covered, so the pane never gets too small to read.
     function placeStaged() {
       const el = target?.isConnected ? target : targetFrame?.isConnected ? targetFrame : null;
-      const vw = window.innerWidth, vh = window.innerHeight, GAP = 10, EDGE = 8, KEEP = 76;
+      const vw = window.innerWidth, vh = window.innerHeight, GAP = 10, EDGE = 8;
       const w = Math.min(860, vw - 2 * EDGE);
       let x = (vw - w) / 2, y = EDGE, h = Math.round(vh * 0.55);
       if (el) {
         const t = visibleRect(el);
         x = Math.min(Math.max(EDGE, t.left + t.width / 2 - w / 2), vw - w - EDGE);
-        const minH = Math.round(vh * 0.45);
         const above = t.top - GAP - EDGE;
         const below = vh - t.bottom - GAP - EDGE;
         // above the field whenever there is some room (centred fields on new chats, fields at the bottom);
         // below it only when the field sits near the top and there is clearly more room underneath.
-        // Never over the field's last KEEP px (text end + Send button).
-        if (above >= 140 || above >= below) {
-          h = Math.max(above, Math.min(minH, Math.min(t.bottom, vh) - KEEP - EDGE));
+        // never over the field itself, so the filtered text in it stays readable
+        if (above >= 160 || above >= below) {
+          h = above;
         } else {
           y = t.bottom + GAP;
           h = below;
@@ -278,7 +277,8 @@ function main() {
       Object.assign(frame.style, box);
       Object.assign(pane.style, box);
     }
-    window.addEventListener('resize', () => { if (mode === 'staged') placeStaged(); else if (mode === 'idle') placeIdle(); else if (mode === 'tip') placeTip(); });
+    let stagedManual = false; // moved or resized by the user: keep it where it is
+    window.addEventListener('resize', () => { if (mode === 'staged') { if (!stagedManual) placeStaged(); } else if (mode === 'idle') placeIdle(); else if (mode === 'tip') placeTip(); });
 
     // ---------- small pane position: bottom right, or wherever the user dropped it (not on a field) ----------
     const clampTile = (p: { x: number; y: number }) => ({
@@ -343,9 +343,23 @@ function main() {
           if (mode === 'drag') void dropAt(pagePoint(m.sx, m.sy));
           break;
         case 'stage':
-          if (m.on && (mode === 'open' || mode === 'staged')) { setMode('staged'); placeStaged(); }
+          if (m.on && (mode === 'open' || mode === 'staged')) { setMode('staged'); stagedManual = false; placeStaged(); }
           else if (!m.on && mode === 'staged') { frame.removeAttribute('style'); setMode('open'); }
           break;
+        case 'staged-move':
+        case 'staged-resize': {
+          if (mode !== 'staged') break;
+          const r = frame.getBoundingClientRect();
+          const vw = window.innerWidth, vh = window.innerHeight;
+          let x = r.left, y = r.top, w = r.width, h = r.height;
+          if (m.type === 'staged-move') { x += m.dx; y += m.dy; } else { w += m.dw; h += m.dh; }
+          w = Math.min(Math.max(320, w), vw); h = Math.min(Math.max(140, h), vh);
+          x = Math.min(Math.max(-w + 80, x), vw - 80); y = Math.min(Math.max(0, y), vh - 40);
+          const box = { left: `${x}px`, top: `${y}px`, width: `${w}px`, height: `${h}px` };
+          Object.assign(frame.style, box); Object.assign(pane.style, box);
+          stagedManual = true;
+          break;
+        }
         case 'panel-rect':
           if (mode === 'staged') break;
           Object.assign(pane.style, { left: `${m.x}px`, top: `${m.y}px`, width: `${m.w}px`, height: `${m.h}px` });

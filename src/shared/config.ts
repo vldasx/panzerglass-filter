@@ -53,4 +53,4 @@ export const MODEL_FILES: { name: string; optional?: boolean }[] = [
 ];
 
 /** Native Messaging host name of the Windows helper "PanzerGlas Filter Dienst" (DECISIONS E18). */
-export const NATIVE_HOST = 'com.gangrunterrechts.panzerglas_filter';
+export const NATIVE_HOST = 'com.zgnsoftware.panzerglas_filter';
