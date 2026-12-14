@@ -2,7 +2,7 @@
 // States: IDLE -> TARGETING -> EDITING (typing, filtered after every finished word) -> STAGED (text waits in the
 // site's field, pane lifted above it; the site sends) -> IDLE. Enter is a new line; the button bottom right takes over.
 
-import type { GlassToParent, ParentToGlass, ToBackground, ToGlass, ProcessResponse, ListsResponse } from '../shared/messages.ts';
+import type { GlassToParent, ParentToGlass, ToBackground, ToGlass, ProcessResponse, ListsResponse, HelperInfo } from '../shared/messages.ts';
 import type { EngineStatus, HistoryEntry, ProcessResult, TaggedSpan } from '../shared/types.ts';
 import { ENABLED_KEY } from '../shared/config.ts';
 import { cleanPlaceholder, type SharedData, type SharedOp } from '../shared/shared-data.ts';
@@ -384,6 +384,7 @@ editor.addEventListener('keydown', (e) => {
 editor.addEventListener('paste', (e) => {
   e.preventDefault();
   document.execCommand('insertText', false, e.clipboardData?.getData('text/plain') ?? '');
+  scheduleFilter(0); // pasted text is complete: filter now, not only after the next space
 });
 editor.addEventListener('input', (e) => {
   const ie = e as InputEvent;
@@ -392,7 +393,7 @@ editor.addEventListener('input', (e) => {
   updateSendBtn();
   const t = ie.inputType ?? '';
   // a word is finished: space, punctuation, new line, paste; deleting re-filters once typing pauses
-  if (t === 'insertText' && ie.data && WORD_END.test(ie.data)) scheduleFilter();
+  if (t === 'insertText' && ie.data && (ie.data.length > 1 || WORD_END.test(ie.data))) scheduleFilter(); // longer data = paste / drop / autocorrect
   else if (t === 'insertLineBreak' || t === 'insertParagraph' || t.startsWith('insertFrom') || t === 'insertReplacementText') scheduleFilter();
   else if (t.startsWith('delete')) scheduleFilter(700);
   else if (t === 'insertText') clearTimeout(liveTimer); // mid-word: wait for the end of the word
@@ -570,6 +571,13 @@ function fillTip(kind: 'info' | 'help' | 'lists') {
   row('Modell', ABOUT.model);
   row('Engine', ABOUT.engine);
   row('Kontakt', ABOUT.contact);
+  const dienst = el('dd', 'wird geprüft …');
+  dl.append(el('dt', 'Windows-Dienst'), dienst);
+  bg<HelperInfo>({ target: 'background', type: 'helper-info' }).then((h) => {
+    dienst.textContent = h?.connected
+      ? (h.model ? `verbunden, Version ${h.version}, Modell aus dem Programmordner` : `verbunden, Version ${h.version}, aber ${h.problem ?? 'Modell fehlt'}`)
+      : `nicht verbunden (${h?.problem ?? 'nicht installiert'}). Das Modell läuft dann im Browser.`;
+  }).catch(() => { dienst.textContent = 'unbekannt'; });
   const ul = el('ul');
   ul.append(...ABOUT.standards.map((t) => el('li', t)));
   tipBody.replaceChildren(el('h3', `${APP_FULL_NAME} · ${ABOUT.vendor}`), dl, el('div', 'Ausgelegt nach', 'note'), ul);

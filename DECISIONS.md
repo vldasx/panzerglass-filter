@@ -293,6 +293,15 @@ Umsetzung von E17. Ein `PanzerGlasFilter-Setup-2.1.0.exe` (NSIS, Deutsch, ca. 50
 - Die Scheibe fragt den Modellzustand alle 1,5 s nach, solange „Modell wird geladen“ steht (Firefox kann Meldungen der
   Hintergrundseite verlieren); ein erfolgreiches Filtern gilt als „bereit“.
 
+## E25 — 2.2.1: Dienst-Diagnose
+
+- Die Erweiterung wartet beim ersten Kontakt bis zu 25 s auf den Dienst (vorher 5 s): Virenscanner prüfen die 70 MB große
+  Laufzeit beim ersten Start oft länger. Fehlt der Dienst ganz, meldet der Browser das sofort; es wird nicht gewartet.
+- Die Blase „i“ zeigt „Windows-Dienst: verbunden, Version …“ oder „nicht verbunden (Grund des Browsers)“.
+- Gehobene Scheibe: Eine gespeicherte Größe der großen Scheibe galt auch dort und schob ✕ aus dem Bild; jetzt füllt sie immer ihr iframe.
+- ✕, i, ? und Listen liegen über der Ladeanzeige und bleiben bedienbar.
+- Einfügen filtert sofort (nicht erst nach dem nächsten Leerzeichen).
+
 ## Bekannte Einschränkungen / auf echten Websites zu prüfen
 
 - Erster echter Modelllauf im Dienst unter Windows (E18): prüft die GitHub-Action.

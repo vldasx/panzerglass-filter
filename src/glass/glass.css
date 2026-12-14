@@ -116,7 +116,7 @@ span.tag { color: var(--tag); background: var(--tag-bg); border-radius: 0; paddi
   background: #1f6f78; box-shadow: inset 0 0 0 1px rgba(255,255,255,.35), 0 6px 18px rgba(20,90,95,.3); }
 .send:hover { filter: brightness(1.06); }
 
-.loader { position: absolute; inset: 0; z-index: 3; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
+.loader { position: absolute; inset: 0 52px 0 0; z-index: 3; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
   background: rgba(255,255,255,.25); text-align: center; padding: 24px; }
 .loader-text { font-weight: 600; }
 .loader-sub { font-size: 12px; color: var(--muted); max-width: 360px; }
@@ -124,7 +124,8 @@ span.tag { color: var(--tag); background: var(--tag-bg); border-radius: 0; paddi
 .bar-fill { height: 100%; width: 0; background: #1f6f78; transition: width .2s; }
 
 /* Große Änderung 1: the iframe is exactly the lifted pane */
-body.lifted .panel { left: 0; top: 0; width: 100%; height: 100%; transform: none; animation: none; }
+/* lifted: the iframe has the pane's size; a remembered size of the big pane must not apply here */
+body.lifted .panel { left: 0; top: 0; width: 100% !important; height: 100% !important; transform: none; animation: none; }
 body.lifted .engraving { font-size: clamp(40px, 8vw, 90px); }
 body.lifted .handle { cursor: default; }
 body.lifted .history { display: none; }
@@ -189,7 +190,7 @@ body.sending .panel { animation: fly .28s ease-in forwards; }
 .exc-row .exc-btns { display: flex; gap: 2px; flex: none; }
 
 /* resize grip bottom right */
-.grip { position: absolute; right: 0; bottom: 0; width: 18px; height: 18px; cursor: nwse-resize; z-index: 3;
+.grip { position: absolute; right: 0; bottom: 0; width: 18px; height: 18px; cursor: nwse-resize; z-index: 6;
   background: linear-gradient(135deg, transparent 50%, rgba(31,111,120,.55) 50%, rgba(31,111,120,.55) 58%, transparent 58%,
               transparent 70%, rgba(31,111,120,.55) 70%, rgba(31,111,120,.55) 78%, transparent 78%); }
 body.staged .handle { cursor: move; }
@@ -197,3 +198,6 @@ body.staged .handle { cursor: move; }
 .tip.wide { width: 340px; }
 .tip.wide #tipBody { max-height: min(70vh, 520px); overflow: auto; padding-right: 4px; }
 .exc.top { margin-top: 0; border-top: 0; padding-top: 0; }
+
+/* ✕, i, ? and the list symbol stay usable above the loader */
+.panel-rail { z-index: 5; }

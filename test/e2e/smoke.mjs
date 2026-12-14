@@ -220,6 +220,16 @@ async function stagedSetup(selector) {
   check('staged: text already in the site field', st.value === cleaned, JSON.stringify(st));
   check('staged: pane lifted, site usable', st.state === 'staged' && st.mode === 'staged', JSON.stringify(st));
   {
+    // a remembered size of the big pane must not push ✕ out of the lifted pane
+    await glass().evaluate(() => { const p = document.getElementById('panel'); p.style.width = '2000px'; p.style.height = '1500px'; });
+    const fit = await glass().evaluate(() => { const r = document.getElementById('close').getBoundingClientRect(); return { right: r.right, bottom: r.bottom, w: innerWidth, h: innerHeight }; });
+    check('staged: ✕ inside the lifted pane even with a large remembered size', fit.right <= fit.w && fit.bottom <= fit.h, JSON.stringify(fit));
+    await glass().evaluate(() => { document.getElementById('loader').hidden = false; });
+    const top = await glass().evaluate(() => { const r = document.getElementById('close').getBoundingClientRect(); const el = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return el?.id; });
+    check('staged: ✕ clickable while the model loader is shown', top === 'close', String(top));
+    await glass().evaluate(() => { document.getElementById('loader').hidden = true; const p = document.getElementById('panel'); p.style.removeProperty('width'); p.style.removeProperty('height'); });
+  }
+  {
     const before = await page.evaluate(() => { const r = document.querySelector('panzerglas-root').shadowRoot.querySelector('iframe').getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; });
     const g = glass();
     const hb = await g.locator('#handle').boundingBox();

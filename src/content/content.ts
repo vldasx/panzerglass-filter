@@ -255,7 +255,7 @@ function main() {
     // A field that grew tall with the text is partly covered, so the pane never gets too small to read.
     function placeStaged() {
       const el = target?.isConnected ? target : targetFrame?.isConnected ? targetFrame : null;
-      const vw = window.innerWidth, vh = window.innerHeight, GAP = 10, EDGE = 8;
+      const vw = Math.min(window.innerWidth, document.documentElement.clientWidth || window.innerWidth), vh = window.innerHeight, GAP = 10, EDGE = 8;
       const w = Math.min(860, vw - 2 * EDGE);
       let x = (vw - w) / 2, y = EDGE, h = Math.round(vh * 0.55);
       if (el) {

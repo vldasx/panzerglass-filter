@@ -1,6 +1,6 @@
 {
   "name": "panzerglas-filter",
-  "version": "2.2.0",
+  "version": "2.2.1",
   "private": true,
   "type": "module",
   "description": "Chrome-MV3-Erweiterung, die Text lokal anonymisiert, bevor er ein Eingabefeld im Web erreicht.",

@@ -3,6 +3,7 @@ import type { SendStep } from './config.ts';
 import type { SharedData, SharedOp } from './shared-data.ts';
 
 export interface ListsResponse { shared: SharedData; session: SharedData; helper: boolean }
+export interface HelperInfo { connected: boolean; version: string | null; model: boolean; problem: string | null }
 
 // chrome.runtime.sendMessage reaches every extension context, so every message
 // names its target and every listener ignores messages for other targets.
@@ -14,6 +15,7 @@ export type ToBackground =
   | { target: 'background'; type: 'process'; text: string }
   /** the user's lists: shared ("immer", all browsers) and this browser session ("nur dieses Mal") */
   | { target: 'background'; type: 'lists-get' }
+  | { target: 'background'; type: 'helper-info' }
   | { target: 'background'; type: 'lists-op'; scope: 'shared' | 'session'; ops: SharedOp[] }
   | { target: 'background'; type: 'send'; resultId: string }
   // Große Änderung 1: put the cleaned text of a result into the target field without sending / take it out again

@@ -7,7 +7,7 @@ import type { EngineStatus, ProcessResult, TagMap } from '../shared/types.ts';
 import { applyTags, normalizeValue } from '../shared/tagger.ts';
 import { EXCEPTIONS_KEY, ENABLED_KEY } from '../shared/config.ts';
 import { SEND_CHAIN, CHILD_CLAIM_TIMEOUT_MS } from '../shared/config.ts';
-import { hello, nativeCall, nativeEngineReady, nativeHelper, onNativeStatus } from './native.ts';
+import { hello, helperProblem, nativeCall, nativeEngineReady, nativeHelper, onNativeStatus } from './native.ts';
 import { applyOp, findTerms, mergeSpans, sanitize, type SharedData, type SharedOp } from '../shared/shared-data.ts';
 
 // chrome.storage.session: in memory only, never written to disk, cleared when the browser closes.
@@ -283,6 +283,8 @@ chrome.runtime.onMessage.addListener((msg: ToBackground, sender, sendResponse) =
     case 'process':
       if (tabId == null || !isGlass(sender)) return false;
       return reply(process(tabId, msg.text));
+    case 'helper-info':
+      return reply(nativeHelper().then((h) => ({ connected: !!h, version: h?.version ?? null, model: !!h?.model, problem: helperProblem() })));
     case 'lists-get':
       if (!isGlass(sender)) return false;
       return reply(Promise.all([getShared().catch(() => localShared()), sessionLists()]).then(([shared, session]) => ({ shared, session, helper: !!hello() })));
