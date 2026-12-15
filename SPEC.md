@@ -1,4 +1,4 @@
-# Panzerglass Filter — Spezifikation (Version 1.2.0)
+# PanzerGlas Filter — Spezifikation (Version 2.2.1)
 
 Chrome-Erweiterung, die Text anonymisiert, **bevor** er in irgendein Eingabefeld im Web gelangt (KI-Chats, E-Mail, Formulare).
 Die Version ist bewusst minimal: nur Filtern und Anzeigen der Änderungen. Originale werden nicht in die Antwort
@@ -34,9 +34,9 @@ IDLE ──ziehen──► TARGETING ──ablegen auf Feld──► EDITING ─
 
 | Zustand | Was der Nutzer sieht | Was passiert |
 |---|---|---|
-| **IDLE** | Kleine Glasscheibe (172 × 92 px) **unten rechts**, frei auf dem ganzen Bildschirm verschiebbar (bleibt liegen, wo kein Eingabefeld ist), ✕ rechts über „i“ und „?“ = Erweiterung aus. Aufschrift „Panzerglass“, darunter klein „Filter“ und „auf ein Eingabefeld ziehen“. Rechts mattweiß „i“ und „?“. Die Website funktioniert normal. | Nichts. |
+| **IDLE** | Kleine Scheibe (172 × 92 px) **unten rechts**, frei auf dem ganzen Bildschirm verschiebbar (bleibt liegen, wo kein Eingabefeld ist), ✕ rechts über „i“ und „?“ = Erweiterung aus. Aufschrift „PanzerGlas“, darunter klein „Filter“ und „auf ein Eingabefeld ziehen“. Rechts mattweiß „i“ und „?“. Die Website funktioniert normal. | Nichts. |
 | **TARGETING** | Die Scheibe folgt dem Zeiger. Das Eingabefeld unter dem Zeiger bekommt einen dezenten Rahmen. | `elementFromPoint` + Suche nach einem editierbaren Element. |
-| **EDITING** | Die große Scheibe öffnet sich mittig über dem Tab. Die Website dahinter ist leicht abgedunkelt und unscharf. Auf dem Glas dezent „eingraviert“ *Panzerglass Filter*, markierter Eingabebereich. | Nutzer tippt oder fügt ein. **Umschalt+Enter** = neue Zeile, **Enter** = filtern. |
+| **EDITING** | Die große Scheibe öffnet sich mittig über dem Tab. Die Website dahinter ist leicht abgedunkelt und unscharf. Auf dem Glas dezent „eingraviert“ *PanzerGlas Filter*, markierter Eingabebereich. | Nutzer tippt oder fügt ein; gefiltert wird nach jedem fertigen Wort. **Enter** = neue Zeile. Fertige Wörter gehen 2 s später gefiltert direkt in das Feld der Website, die letzten 3 Wörter warten (E26). |
 | **REVIEW** | Text mit markierten Änderungen: Original rot durchgestrichen, daneben grüne Kennung (`[PERSON_1]`). Unten Knopf **Senden**. | Ändert der Nutzer etwas → Senden verschwindet, zurück zu EDITING, bis erneut gefiltert wird. |
 | **SENDING** | Kurze Animation. | Einfügen in das gemerkte Feld + Senden (§6). Die Scheibe kehrt in IDLE zurück. |
 
@@ -45,13 +45,12 @@ IDLE ──ziehen──► TARGETING ──ablegen auf Feld──► EDITING ─
 Schalter `STAGE_IN_FIELD` in `src/shared/config.ts` (`false` = alter Ablauf oben).
 
 ```
-EDITING ──Enter──► STAGED ──Senden auf der Website (Knopf/Pfeil/Enter)──► IDLE („gesendet ✓“)
+EDITING (Text läuft gefiltert ins Feld, E26) ──Senden auf der Website (Knopf/Pfeil/Enter)──► IDLE („gesendet ✓“)
                      │
-                     ├─Klick auf den Text in der Scheibe─► EDITING (Text im Feld der Website wird wieder entfernt)
-                     └─Esc / ×─► IDLE (Text im Feld der Website wird wieder entfernt)
+                     └─Esc / ×─► IDLE (Rest geht gefiltert ins Feld, der Text bleibt dort)
 ```
 
-- Nach dem ersten Enter steht der gefilterte Text **sofort im Eingabefeld der Website**.
+- Seit E26 läuft der gefilterte Text schon beim Tippen **ins Eingabefeld der Website** (E20: Knopf „übernehmen“; davor Enter).
 - Die große Scheibe rückt nach oben (über das Feld; ist oben kein Platz, darunter), ohne Abdunklung: Das Feld und sein
   Senden-Knopf bleiben sichtbar und bedienbar.
 - Der Nutzer sendet mit dem Knopf oder Pfeil der Website (oder Enter dort). Erkennt die Erweiterung, dass das Feld
@@ -127,7 +126,7 @@ EDITING ──Enter──► STAGED ──Senden auf der Website (Knopf/Pfeil/En
 - Glas: hell bläulich-grünlich getönt, klar, leicht mattiert; **eckig, keine abgerundeten Ecken**; grüne Glaskante, feine
   Körnung (SVG-Rauschen), weicher Schatten. Weichzeichnung der Website hinter dem Glas 6 px, Abdunklung 22 %.
 - Gleiches Glas, gleiche Kanten für kleine und große Scheibe.
-- „Eingraviert“ *Panzerglass* mit kleinem *Filter* darunter: groß, hell, kaum sichtbar, darf das Lesen nicht stören.
+- „Eingraviert“ *PanzerGlas* mit kleinem *Filter* darunter: groß, hell, kaum sichtbar, darf das Lesen nicht stören.
 - Kleine Scheibe: 172 × 92 px, unten rechts 24 px vom Rand, Zeiger `grab`; ✕ zum Ausschalten. Große Scheibe beim Schreiben in voller Fensterhöhe.
 - Rechts auf beiden Scheiben: mattweißes, „sandgestrahltes“ **i** und **?**; ein Klick öffnet eine schwebende Blase.
 - Änderungsanzeige: `<del>` rot für das Original, direkt danach `<span>` grün für die Kennung. Mauszeiger darüber zeigt Typ und Sicherheit.
@@ -221,7 +220,7 @@ personenbezogene Daten (darf nichts ändern), derselbe Name mehrfach (gleiche Ke
 ## 10. Aufbau des Repos
 
 ```
-panzerglass-filter/
+panzerglas-filter/
   manifest.json
   src/
     content/      # Ziehen, Ziel, Einfügen, Sendekette

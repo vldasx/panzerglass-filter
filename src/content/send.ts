@@ -103,12 +103,12 @@ export async function deliver(el: Editable | null, text: string, chain: SendStep
       continue;
     }
     if (await waitForSent(el, text)) {
-      if (__DEV__) console.debug(`[Panzerglass] sent via step ${i + 1} (${step}) on ${location.hostname}`);
+      if (__DEV__) console.debug(`[PanzerGlas] sent via step ${i + 1} (${step}) on ${location.hostname}`);
       return { ok: true, step: i + 1, stepName: step };
     }
     // a trusted Enter in a plain textarea adds a newline instead of sending; undo it before the next step
     if (step === 'cdp-enter' && (isTextControl(el) ? el.value !== text : !fieldMatches(el, text))) await insertDom(el, text);
   }
-  if (__DEV__) console.debug(`[Panzerglass] no send step worked on ${location.hostname}`);
+  if (__DEV__) console.debug(`[PanzerGlas] no send step worked on ${location.hostname}`);
   return { ok: false, reason: 'not-sent' };
 }

@@ -45,3 +45,26 @@ export function applyTags(text: string, spans: RawSpan[], map: TagMap, allowed: 
   }
   return { cleaned, spans: tagged };
 }
+
+/** Where a replacement sits in the original text and what it became; carries no original text. */
+export interface Cut { start: number; end: number; tag: string }
+
+/** The replacements of a result, without the original values (kept by the service worker for partial staging). */
+export function cutsOf(spans: readonly TaggedSpan[]): Cut[] {
+  return spans.filter((s) => !s.allowed).map((s) => ({ start: s.start, end: s.end, tag: s.tag }));
+}
+
+/**
+ * The cleaned text of the original's first `upTo` characters. A replacement that crosses `upTo` moves the end back
+ * to its start, so a value is either fully replaced or not in the prefix at all. Works on `cleaned` alone.
+ */
+export function cleanedUpTo(cleaned: string, cuts: readonly Cut[], upTo: number): { text: string; upTo: number } {
+  let end = Math.max(0, upTo);
+  for (const c of cuts) if (c.start < end && c.end > end) end = c.start;
+  let shift = 0;
+  for (const c of cuts) {
+    if (c.end > end) break;
+    shift += c.tag.length - (c.end - c.start);
+  }
+  return { text: cleaned.slice(0, end + shift), upTo: end };
+}

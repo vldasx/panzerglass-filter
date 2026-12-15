@@ -1,3 +1,7 @@
 node_modules/
 dist/
 *.zip
+dist-helper/
+dist-firefox/
+build/
+dist-store/

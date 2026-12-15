@@ -50,7 +50,7 @@ const tick = (ms: number) => new Promise((r) => setTimeout(r, ms));
 /** DOM-level insert. Returns true if the field now contains the text. */
 export async function insertDom(el: Editable, text: string): Promise<boolean> {
   if (isTextControl(el)) {
-    el.focus();
+    // no focus needed: the native setter works on a field the user is not in (keeps the keyboard in the pane)
     const proto = el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
     const setter = Object.getOwnPropertyDescriptor(proto, 'value')?.set;
     if (setter) setter.call(el, text); else el.value = text; // native setter so React/Vue see it

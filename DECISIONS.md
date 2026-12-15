@@ -1,4 +1,4 @@
-# Entscheidungen — Panzerglass Filter
+# Entscheidungen — PanzerGlas Filter
 
 Kurzes Protokoll der Entscheidungen während der Umsetzung. Neueste unten.
 
@@ -113,7 +113,7 @@ Weichzeichnung nur unter der Scheibe.
 
 ## E11 — Name, Sprache, Lizenz
 
-- Name **Panzerglass Filter**: groß „Panzerglass“, darunter klein „Filter“. Name und Untertitel stehen an einer Stelle (`src/shared/about.ts`).
+- Name **PanzerGlas Filter**: groß „PanzerGlas“, darunter klein „Filter“. Name und Untertitel stehen an einer Stelle (`src/shared/about.ts`).
   Hinweis: „PanzerGlass“ ist eine eingetragene Marke eines Herstellers von Displayschutzgläsern; vor einer Veröffentlichung im
   Chrome Web Store sollte das geprüft werden.
 - Alle sichtbaren Texte und die Dokumentation auf Deutsch. Quelltext-Bezeichner und Code-Kommentare bleiben Englisch.
@@ -131,7 +131,7 @@ Weichzeichnung nur unter der Scheibe.
 - Klick auf den Text in der Scheibe, Esc oder × entfernen den Text wieder aus dem Feld, aber nur, wenn dort noch genau der
   gefilterte Text steht (eigene Eingaben des Nutzers werden nicht gelöscht).
 - Zurück zum alten Ablauf: `STAGE_IN_FIELD = false` in `src/shared/config.ts`, oder Rückkehr zum Commit
-  „Umbenennung in Panzerglass Filter …“ (Stand direkt vor dieser Änderung).
+  „Umbenennung in PanzerGlas Filter …“ (Stand direkt vor dieser Änderung).
 - E2E-Tests: Senden über den Knopf der Website, Klick auf den Text (Feld wird geleert), Esc (Feld wird geleert).
 
 ## E13 — Ausnahmen und Bearbeiten im gefilterten Text
@@ -178,14 +178,148 @@ Weichzeichnung nur unter der Scheibe.
 
 - Heute liegt das Modell im Cache Storage der Erweiterung im Chrome-Profil (pro Browser-Profil, für den Nutzer unsichtbar).
 - Der geplante Windows-Installer legt das Modell (~300 MB) in einen gemeinsamen, sichtbaren Ordner
-  (z. B. `C:\Program Files\Panzerglass Filter\`), zusammen mit den gemeinsamen Dateien, die alle Browser nutzen
+  (z. B. `C:\Program Files\PanzerGlas Filter\`), zusammen mit den gemeinsamen Dateien, die alle Browser nutzen
   (Modell, Tokenizer, Engine/WASM, gemeinsame Konfiguration und Ausnahmen). Die Erweiterungen der einzelnen Browser
   greifen darauf zu, statt jeweils eine eigene Kopie zu laden. Zugriffsweg (Native Messaging oder lokaler Dienst) wird
   in der Installer-Phase entschieden.
 
+## E18 — Windows-Installer und PanzerGlas Filter Dienst (Version 2.1.0)
+
+Umsetzung von E17. Ein `PanzerGlasFilter-Setup-2.1.0.exe` (NSIS, Deutsch, ca. 50 MB) installiert nach
+`C:\Program Files\PanzerGlas Filter\`:
+
+| Ordner / Datei | Inhalt |
+|---|---|
+| `dienst\` | PanzerGlas Filter Dienst: `panzerglas-dienst.exe` (Node.js 22 für Windows, umbenannt), `main.mjs`, ONNX Runtime (nativ), koffi |
+| `model\bardsai\eu-pii-anonimization-multilang-v3\` | Modell, während der Installation von Hugging Face geladen (Fortsetzen nach Abbruch, SHA-256 aus `X-Linked-ETag`) |
+| `erweiterung\chrome\`, `erweiterung\firefox\` | dieselbe Erweiterung für Chrome/Edge/Opera bzw. Firefox |
+| `Anleitung.html` | die Klicks zum Einschalten der Erweiterung pro Browser |
+
+- **Zugriff auf das Modell: Native Messaging.** Eine Erweiterung darf keine beliebigen Dateien lesen. Der Installer meldet den Dienst als
+  Native-Messaging-Host `com.zgnsoftware.panzerglas_filter` an (Registry, 64- und 32-Bit-Ansicht): Google-Schlüssel (Chrome, Opera),
+  Edge-Schlüssel, Mozilla-Schlüssel (Firefox). Der Browser startet den Dienst selbst und spricht über eine private Pipe mit ihm;
+  kein Port, kein Netzwerk. Der Dienst lädt nie etwas aus dem Netz (`allowRemoteModels = false`).
+- **Dieselbe Engine.** `src/shared/engine-core.ts` enthält Laden + Analyse; das Offscreen-Dokument nutzt es mit WASM, der Dienst mit
+  `onnxruntime-node` (`device: 'cpu'`). Ausrichtung, Dekodierung, Fenster sind unverändert.
+- **Ablauf in der Erweiterung:** Der Service Worker fragt zuerst den Dienst (`hello`); ist er da und das Modell vorhanden, filtert der Dienst,
+  sonst das Offscreen-Dokument wie bisher (z. B. ohne Installer oder ohne Modell). Die Garantien aus E6 bleiben: Rohtext nur
+  Scheibe → Service Worker → Dienst; eingefügt wird nur die Kopie des Service Workers.
+- **Fester Erweiterungs-ID:** `key` im Manifest → ID `nngddbbjoalafdnhojhedcmbombpnemp` (nur diese darf den Dienst starten).
+  Achtung: Eine früher entpackt geladene Version hatte eine andere ID; deren Ausnahmen und Scheibenposition werden nicht übernommen.
+- **Gemeinsame Ausnahmen:** `%APPDATA%\PanzerGlas Filter\ausnahmen.json` (Program Files ist für Benutzer schreibgeschützt).
+  Beim ersten Kontakt wird die Liste des Browsers mit der gemeinsamen zusammengeführt, danach gilt die gemeinsame; Änderungen
+  gehen sofort an den Dienst, vor jedem Filtern wird neu gelesen.
+- **Echtes Enter ohne `chrome.debugger` (Firefox):** Der Dienst drückt Enter über `SendInput`, aber nur, wenn das Vordergrundfenster
+  einem seiner Elternprozesse gehört (dem Browser, der ihn gestartet hat). Der Dienst tippt nie Text.
+- **Firefox:** `dist-firefox/` (gleicher Code, Hintergrundskript statt Service Worker, ohne `offscreen`/`debugger`,
+  ID `panzerglas-filter@zgn-software`). Vorläufig als temporäres Add-on; filtert seit E21 auch ohne Dienst.
+- **Chrome/Edge/Opera:** Ohne Web Store darf ein Installer auf einem privaten Windows-Rechner keine Erweiterung selbst einspielen;
+  daher „Entpackte Erweiterung laden“ aus `erweiterung\chrome`. Mit Web-Store-Eintrag kann der Installer sie später per Registry anbieten.
+- **Ein Dienst pro Browser:** Jeder offene Browser startet seinen eigenen Prozess, der das Modell einmal in den Speicher lädt (ca. 0,3–0,6 GB).
+- **Unsigniert:** Windows SmartScreen warnt beim ersten Start („Weitere Informationen“ → „Trotzdem ausführen“), bis ein
+  Code-Signing-Zertifikat vorhanden ist.
+- Bauen: `npm run build:installer` (Linux, braucht `nsis`, `imagemagick`). Die GitHub-Action `Windows-Installer` baut den Installer,
+  installiert ihn still auf einem Windows-Rechner (mit echtem Modell-Download), filtert einen Beispieltext über den Dienst wie ein Browser
+  und deinstalliert wieder.
+- Name: Alle Hinweise auf den früheren Projektnamen sind entfernt; Version 2.1.0.
+
+## E19 — Vertrieb: Web Store + Installer als Ergänzung
+
+- Gewählt: Chrome Web Store (auch für Opera, Brave, Vivaldi) und Edge Add-ons als Hauptweg; der Windows-Installer bleibt optional
+  für das gemeinsame Modell und das echte Enter in Firefox. Google Play scheidet aus (Chrome für Android hat keine Erweiterungen).
+- Name im Store: „PanzerGlas Filter“. Hinweis auf die Marke „PanzerGlass“: siehe E11; das Risiko einer Beschwerde bleibt.
+- `dist-store/` = `dist/` ohne `key` (die Stores vergeben eigene IDs). Paket: `PanzerGlasFilter-<Version>-webstore.zip`.
+- Sobald die Store-IDs feststehen, kommen sie in `installer/store-ids.json`: Der Dienst erlaubt dann auch diese IDs, und der Installer
+  schreibt die Registry-Schlüssel für externe Erweiterungen (`update_url` des jeweiligen Stores), sodass Chrome/Edge die Erweiterung
+  beim nächsten Start anbieten. Ohne IDs bleibt alles wie in E18.
+
+## E20 — Runde Dezember 2026: Knopf statt Enter, Filtern beim Tippen, eigene Listen
+
+- **Name:** „PanzerGlas Filter“ (Glas = Scheibe, nicht Glass = Becher auf Englisch); Herausgeber
+  „ZGN Software“. Native-Messaging-Name `com.zgnsoftware.panzerglas_filter`,
+  Firefox-ID `panzerglas-filter@zgn-software`, Installationsordner `C:\Program Files\PanzerGlas Filter`.
+- **Enter in der Scheibe = neue Zeile.** Übernommen wird mit dem Knopf unten rechts „Filterung fertig · übernehmen“
+  (ist der Text seit dem letzten Filtern geändert: „Filtern und übernehmen“). Danach steht der gefilterte Text im Feld
+  der Website und die Scheibe rückt nach oben wie bisher (STAGED); gesendet wird mit dem Knopf der Website.
+- **Filtern beim Tippen:** nach jedem fertigen Wort (Leerzeichen, Satzzeichen, neue Zeile), nach Einfügen sofort,
+  nach Löschen mit 700 ms Pause. Ältere Ergebnisse werden verworfen, wenn inzwischen weitergetippt wurde. Der Editor ist
+  ein `contenteditable` mit Chips; die Schreibmarke bleibt beim Neuzeichnen erhalten.
+- **Eigene Begriffe:** Wort oder Wortgruppe markieren → „＋ Platzhalter“ → vorgegebenen Platzhalter wählen oder eigenen
+  eingeben (Großbuchstaben, Ziffern, `_`, höchstens 32 Zeichen). Treffer: ganze Wörter, Groß-/Kleinschreibung egal,
+  beliebige Leerzeichen dazwischen; eigene Begriffe gewinnen gegen Modelltreffer im selben Bereich.
+- **„Immer“ = gemeinsame Liste** in `<Programmordner>\daten\gemeinsam.json` (Version 2: `allowed`, `terms`, `placeholders`).
+  Jeder Browser liest und schreibt sie über den Dienst; Schreiben mit Sperrdatei und atomarem Ersetzen. Der Installer
+  gibt der Gruppe „Benutzer“ Schreibrechte auf `daten`. Die alte Liste `%APPDATA%\PanzerGlas Filter\ausnahmen.json`
+  wird einmal übernommen. Ohne Dienst bleibt die Liste im Browser (`chrome.storage.local`) und wird beim ersten Kontakt
+  mit dem Dienst in die gemeinsame Datei übernommen.
+- **„Nur dieses Mal“** = bis zum Schließen des Browsers (`chrome.storage.session`), gilt für Freigaben und eigene Begriffe.
+- Erlaubt und eigener Begriff schließen sich aus: Wer ein Wort erlaubt, entfernt es aus den eigenen Begriffen und umgekehrt.
+- Die Listen stehen in der Info-Blase „i“: dort freigeben oder löschen.
+
+## E21 — Firefox ohne Dienst
+
+- Firefox hat keine Offscreen-Dokumente, aber die Hintergrundseite kann WASM ausführen. Ohne Dienst lädt sie die Engine
+  beim ersten Filtern per `import()` (gleicher Code wie das Offscreen-Dokument, `src/offscreen/handler.ts`); das Modell kommt
+  dann wie in Chrome von Hugging Face und liegt im Cache des Browsers. Damit ist die Erweiterung für addons.mozilla.org
+  eigenständig; der Dienst bleibt für das gemeinsame Modell, die gemeinsamen Listen und das echte Enter.
+- Firefox kann die Hintergrundseite nach längerer Pause beenden; dann lädt das Modell beim nächsten Filtern aus dem Cache neu.
+- Mindestversion Firefox 140 (wegen `data_collection_permissions`).
+
+## E22 — Ohne `debugger`
+
+- Seit E20 sendet die Website selbst; ein echtes Enter der Erweiterung wird nicht mehr gebraucht. Die Berechtigung `debugger`
+  ist entfernt (Chrome zeigt sonst eine Warnung, und die Store-Prüfung dauert länger).
+- Lehnt ein Editor das Einfügen ab, kopiert die Scheibe den **gefilterten** Text in die Zwischenablage und sagt „mit Strg+V
+  einfügen“. Der Code für `chrome.debugger` bleibt, läuft aber nur, wenn ein Build die Berechtigung wieder erhält.
+
+## E23 — Versionsnummern
+
+- Jede ausgelieferte Änderung bekommt eine neue Nummer (die Stores verlangen für jedes neue Paket eine höhere Version).
+  Kleine Korrekturen: dritte Stelle (2.1.1), neue Funktionen: zweite Stelle (2.2.0).
+- Stellen: `package.json` (daraus Installer und Dateinamen), `manifest.json`, `src/shared/about.ts`, `helper/src/main.ts`,
+  `installer/files/Anleitung.html`, README, SPEC.
+- 2.1.1: ohne `debugger` (E22), Kontaktadresse.
+
+## E24 — Runde 2.2.0
+
+- Herausgeber „ZGN Software“; Native-Messaging-Name `com.zgnsoftware.panzerglas_filter`, Firefox-ID `panzerglas-filter@zgn-software`
+  (vor der ersten Einreichung bei Mozilla geändert; danach bleibt die ID fest).
+- ✕/Esc, während der gefilterte Text im Feld der Website steht: Der Text bleibt dort, die Scheibe geht zu, der Eintrag kommt in den Verlauf.
+  Nur das Ausschalten der Erweiterung nimmt ihn wieder heraus.
+- Die gehobene Scheibe liegt nie mehr über dem Feld (vorher bis auf die letzten 76 px), lässt sich verschieben (oberer Rand) und in der
+  Größe ändern (Ecke unten rechts). Die große Scheibe ebenso; ihre Größe wird gespeichert.
+- Eigene Listen haben ein eigenes Symbol (Liste, unter „i“ und „?“) und eine eigene, scrollbare Blase; „i“ zeigt nur noch die Info.
+  Die kleine Scheibe ist dafür 112 px hoch.
+- Die Scheibe fragt den Modellzustand alle 1,5 s nach, solange „Modell wird geladen“ steht (Firefox kann Meldungen der
+  Hintergrundseite verlieren); ein erfolgreiches Filtern gilt als „bereit“.
+
+## E25 — 2.2.1: Dienst-Diagnose
+
+- Die Erweiterung wartet beim ersten Kontakt bis zu 25 s auf den Dienst (vorher 5 s): Virenscanner prüfen die 70 MB große
+  Laufzeit beim ersten Start oft länger. Fehlt der Dienst ganz, meldet der Browser das sofort; es wird nicht gewartet.
+- Die Blase „i“ zeigt „Windows-Dienst: verbunden, Version …“ oder „nicht verbunden (Grund des Browsers)“.
+- Gehobene Scheibe: Eine gespeicherte Größe der großen Scheibe galt auch dort und schob ✕ aus dem Bild; jetzt füllt sie immer ihr iframe.
+- ✕, i, ? und Listen liegen über der Ladeanzeige und bleiben bedienbar.
+- Einfügen filtert sofort (nicht erst nach dem nächsten Leerzeichen).
+
+## E26 — 2.3.0: direkt ins Chatfeld, InteliGNZ Lab
+
+- Kein Knopf „übernehmen“ mehr. Jedes fertige Wort wird 2 s danach gefiltert; der gefilterte Teil steht sofort im Feld der Website.
+  Die letzten 3 Wörter warten, bis klar ist, ob sie eine Einheit sind (z. B. „Thomas“ + „Becker“). Eine Pause von 2 s,
+  Einfügen und ✕/Esc schicken alles. Der Dienst (Service Worker) schneidet den gefilterten Text selbst zu und schneidet nie mitten
+  in einer Ersetzung; dafür hält er nur Lage und Platzhalter der Ersetzungen, keinen Originaltext.
+- Noch nicht im Feld: blau, gepunktet unterstrichen, leicht hinterlegt (Variante C, CSS Custom Highlight API, Chrome ≥ 105,
+  Firefox ≥ 140). Unten „N Wörter in Arbeit …“ bzw. grüner Punkt „Gefilterter Text steht bereits im Chatfeld“.
+- Die Scheibe sitzt von Anfang an über dem Feld (vorher erst nach dem Knopf). Sendet die Website, bleibt ein noch nicht übernommener Rest in der Scheibe.
+- Rich-Text-Felder brauchen zum Füllen kurz den Fokus. Tasten, die in diesem Moment im Feld der Website ankämen, werden dort
+  abgefangen und an die Scheibe zurückgegeben; danach bekommt die Scheibe den Fokus zurück. Textfelder werden ohne Fokus gefüllt.
+- Nimmt ein Feld den Text nicht an: Knopf „Gefilterten Text kopieren“.
+- Herausgeber „InteliGNZ Lab“. Native-Messaging-Name `com.intelignz.panzerglas_filter`, Firefox-ID `panzerglas-filter@intelignz-lab`
+  (noch vor der ersten Einreichung). Der Installer entfernt die alten Registry-Schlüssel `com.zgnsoftware…`.
+
 ## Bekannte Einschränkungen / auf echten Websites zu prüfen
 
-- Erster echter Modelllauf (E1).
+- Erster echter Modelllauf im Dienst unter Windows (E18): prüft die GitHub-Action.
 - Programmatischer `focus()` in einen Cross-Origin-iframe kann von Chrome ohne Nutzergeste abgelehnt werden; der Gmail-Editor ist
   heute nicht in einem iframe, braucht aber den Test aus §8.
 - Seiten mit sehr strenger CSP `frame-src` könnten das iframe der Erweiterung theoretisch blockieren; Chrome nimmt Erweiterungsressourcen normalerweise aus.

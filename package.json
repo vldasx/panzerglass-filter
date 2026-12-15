@@ -1,6 +1,6 @@
 {
-  "name": "panzerglass-filter",
-  "version": "1.2.0",
+  "name": "panzerglas-filter",
+  "version": "2.3.0",
   "private": true,
   "type": "module",
   "description": "Chrome-MV3-Erweiterung, die Text lokal anonymisiert, bevor er ein Eingabefeld im Web erreicht.",
@@ -8,7 +8,9 @@
     "build": "tsc --noEmit && vite build && vite build --config vite.content.config.ts && node scripts/postbuild.mjs",
     "build:dev": "vite build --mode development && vite build --config vite.content.config.ts --mode development && node scripts/postbuild.mjs",
     "typecheck": "tsc --noEmit",
-    "test": "node --test \"test/unit/*.test.ts\""
+    "test": "node scripts/build-helper.mjs && node --test \"test/unit/*.test.ts\"",
+    "build:helper": "node scripts/build-helper.mjs",
+    "build:installer": "./installer/build.sh"
   },
   "license": "PolyForm-Strict-1.0.0",
   "dependencies": {
@@ -16,6 +18,9 @@
   },
   "devDependencies": {
     "@types/chrome": "^0.3.10",
+    "@types/node": "^26.6.12",
+    "esbuild": "^0.28.2",
+    "koffi": "^3.5.0",
     "playwright-core": "^1.65.2",
     "typescript": "^7.0.2",
     "vite": "^8.4.2"

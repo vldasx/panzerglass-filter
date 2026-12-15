@@ -1,13 +1,21 @@
-# Panzerglass Filter
+# PanzerGlas Filter
 
-Browser-Erweiterung (Chrome, Manifest V3), die Text **lokal** anonymisiert, bevor er ein Eingabefeld im Web erreicht
+Browser-Erweiterung (Chrome, Edge, Opera, Firefox; Manifest V3), die Text **lokal** anonymisiert, bevor er ein Eingabefeld im Web erreicht
 (KI-Chats, E-Mail, Formulare). Ein kleines lokales Modell erkennt personenbezogene Daten; nichts verlässt den Rechner.
 
-Version 1.2.0 · Miletin software · Lizenz: [PolyForm Strict 1.0.0](LICENSE) (kostenlos für nicht-kommerzielle Nutzung)
+Version 2.3.0 · InteliGNZ Lab · Lizenz: [PolyForm Strict 1.0.0](LICENSE) (kostenlos für nicht-kommerzielle Nutzung)
 
 Spezifikation: [SPEC.md](SPEC.md) · Entscheidungen: [DECISIONS.md](DECISIONS.md)
 
-## Installation (entpackt)
+## Installation unter Windows
+
+`PanzerGlasFilter-Setup-2.3.0.exe` ausführen. Der Installer legt Programm und Modell nach `C:\Program Files\PanzerGlas Filter\`,
+lädt das Modell (ca. 0,3 GB) von Hugging Face und richtet den PanzerGlas Filter Dienst für Chrome, Edge, Opera und Firefox ein.
+Danach öffnet sich die Anleitung zum Einschalten der Erweiterung im Browser. Details: DECISIONS E18.
+
+Installer bauen (Linux): `npm install && npm run build:installer` → `build/PanzerGlasFilter-Setup-<Version>.exe`.
+
+## Installation (entpackt, ohne Installer)
 
 ```bash
 npm install
@@ -28,14 +36,21 @@ niemals Text), Source-Maps und offener Shadow-Root für Tests.
    Wird sie an einer Stelle ohne Eingabefeld losgelassen, bleibt sie dort liegen (frei auf dem ganzen Bildschirm, Position gespeichert).
    Das ✕ auf der kleinen Scheibe schaltet die Erweiterung aus; wieder ein über das Symbol in der Chrome-Leiste.
 2. Die große Scheibe reicht beim Schreiben vom oberen bis zum unteren Rand des Fensters.
-   Tippen oder einfügen. **Umschalt+Enter** = neue Zeile, **Enter** = filtern.
-3. Erst nach Enter steht der gefilterte Text im Feld der Website und die Scheibe rückt darüber, sodass Feld und Senden-Knopf sichtbar sind. Original rot durchgestrichen,
-   Ersatzkennung grün. Gesendet wird mit dem Knopf/Pfeil der Website.
-4. **Roter Kreis** neben einem ersetzten Wort: „Dem LLM zeigen und zu den Ausnahmen hinzufügen?“ → *Ja, immer erlauben*
-   (Ausnahme, in „i“ löschbar), *Nur dieses Mal* oder *Abbrechen*.
-5. Klick in den Text der Scheibe: Die Scheibe wird wieder groß, der Text verschwindet aus dem Feld der Website, man bearbeitet direkt im gefilterten Text,
-   **Enter** filtert neu. **Esc** schließt ohne Senden.
-6. Symbol in der Chrome-Leiste: Klick schaltet die Erweiterung aus (grau, „AUS“) und wieder ein.
+   Tippen oder einfügen. Gefiltert wird schon beim Tippen, nach jedem fertigen Wort: Original rot durchgestrichen,
+   Ersatzkennung grün. **Enter** = neue Zeile.
+3. Die Scheibe sitzt über dem Feld. Jedes fertige Wort landet 2 s später gefiltert direkt im Feld der Website; die letzten
+   3 Wörter warten kurz (Namen aus mehreren Wörtern). Noch nicht übernommener Text ist blau gepunktet. Gesendet wird mit dem
+   Knopf/Pfeil der Website.
+4. **Roter Kreis** neben einem ersetzten Wort: dem LLM zeigen → *Immer erlauben* (gemeinsame Liste), *Nur dieses Mal*
+   (bis zum Schließen des Browsers) oder *Abbrechen*.
+5. **Eigener Begriff:** Wort oder Wortgruppe markieren → **＋ Platzhalter** → Platzhalter wählen oder selbst eingeben →
+   *Immer ersetzen* oder *Nur dieses Mal*.
+6. „Immer“-Einträge (erlaubte Wörter, eigene Begriffe, eigene Platzhalter) stehen mit installiertem Dienst in
+   `C:\Program Files\PanzerGlas Filter\daten\gemeinsam.json` und gelten in allen Browsern. In der Blase „i“ lassen sie sich
+   freigeben oder löschen.
+7. Klick in den Text der Scheibe, solange er im Feld der Website steht: Die Scheibe wird wieder groß, der Text verschwindet aus dem
+   Feld. **Esc** schließt ohne Senden.
+8. Symbol in der Browserleiste: Klick schaltet die Erweiterung aus (grau, „AUS“) und wieder ein.
 
 „i“ auf der Scheibe zeigt Version, Lizenz, Modell und Standards, „?“ eine Kurzanleitung.
 

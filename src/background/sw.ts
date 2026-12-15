@@ -1,12 +1,14 @@
 // Service worker: routes messages, owns the session tag map and the "last processed result" per tab,
-// and runs chrome.debugger for trusted input. Raw text only passes glass -> SW -> offscreen.
+// (chrome.debugger is used only where a build still grants it; store builds do not). Raw text only passes glass -> SW -> offscreen.
 // The content script only ever receives the cleaned text of the last processed result.
 
 import type { ToBackground, ToOffscreen, ToContent, ProcessResponse, AnalyzeResponse, ErrorResponse, DeliverResponse } from '../shared/messages.ts';
 import type { EngineStatus, ProcessResult, TagMap } from '../shared/types.ts';
-import { applyTags, normalizeValue } from '../shared/tagger.ts';
+import { applyTags, cleanedUpTo, cutsOf, normalizeValue, type Cut } from '../shared/tagger.ts';
 import { EXCEPTIONS_KEY, ENABLED_KEY } from '../shared/config.ts';
 import { SEND_CHAIN, CHILD_CLAIM_TIMEOUT_MS } from '../shared/config.ts';
+import { hello, helperProblem, nativeCall, nativeEngineReady, nativeHelper, onNativeStatus } from './native.ts';
+import { applyOp, findTerms, mergeSpans, sanitize, type SharedData, type SharedOp } from '../shared/shared-data.ts';
 
 // chrome.storage.session: in memory only, never written to disk, cleared when the browser closes.
 // Default access level is TRUSTED_CONTEXTS, so content scripts (and the page) cannot read it.
@@ -14,7 +16,8 @@ const S = chrome.storage.session;
 const pendingKey = (tabId: number) => `pending:${tabId}`;
 const targetKey = (tabId: number) => `target:${tabId}`;
 
-interface Pending { id: string; cleaned: string }
+/** last result of a tab: the cleaned text and where its replacements sit (no original text) */
+interface Pending { id: string; cleaned: string; length?: number; cuts?: Cut[] }
 interface TargetRef { frameId: number }
 
 // ---------- offscreen engine ----------
@@ -61,12 +64,103 @@ async function getEnginePort(): Promise<chrome.runtime.Port> {
 }
 
 async function toOffscreen<T>(msg: ToOffscreen): Promise<T> {
+  if (!chrome.offscreen) {
+    // Firefox: no offscreen documents, but the background page itself runs WASM. Loaded on first use only;
+    // Chrome never runs this line (dynamic import is not allowed in service workers).
+    const { handle } = await import('../offscreen/handler.ts');
+    return (await handle(msg)) as T;
+  }
   const port = await getEnginePort();
   const id = ++reqSeq;
   return new Promise<T>((resolve) => {
     inflight.set(id, resolve as (r: unknown) => void);
     port.postMessage({ id, msg });
   });
+}
+
+// ---------- engine: Windows helper first (shared model, native ONNX), offscreen document as fallback ----------
+onNativeStatus((status) => {
+  chrome.runtime.sendMessage({ target: 'glass', type: 'engine-progress', status }).catch(() => {});
+});
+
+async function engine<T>(msg: ToOffscreen): Promise<T> {
+  if (await nativeEngineReady()) {
+    const res = await nativeCall<T & { ok?: boolean; error?: string }>(msg.type === 'analyze' ? { type: 'analyze', text: msg.text } : { type: msg.type });
+    // model removed from the shared folder or helper stopped: use the browser engine for this request
+    const failed = !res || (res as { error?: string }).error === 'model-missing' || (res as { error?: string }).error === 'helper stopped';
+    if (!failed) return res as T;
+  }
+  return toOffscreen<T>(msg);
+}
+
+// ---------- the user's lists (DECISIONS E20) ----------
+// Shared ("immer"): with the Windows helper one JSON file for all browsers, mirrored into chrome.storage.local;
+// without it only chrome.storage.local. Session ("nur dieses Mal"): chrome.storage.session, for all tabs, until the
+// browser closes.
+const SHARED_KEY = 'shared';
+const SHARED_MERGED_FLAG = 'sharedMerged';
+const SESSION_LISTS_KEY = 'sessionLists';
+
+async function localShared(): Promise<SharedData> {
+  const got = await chrome.storage.local.get([SHARED_KEY, EXCEPTIONS_KEY]);
+  const d = sanitize(got[SHARED_KEY] as SharedData | undefined);
+  const legacy = (got[EXCEPTIONS_KEY] as string[] | undefined) ?? []; // 2.1.0 list: taken over once
+  if (legacy.length) {
+    const merged = sanitize({ ...d, allowed: [...d.allowed, ...legacy] });
+    await chrome.storage.local.set({ [SHARED_KEY]: merged });
+    await chrome.storage.local.remove(EXCEPTIONS_KEY);
+    return merged;
+  }
+  return d;
+}
+
+async function getShared(): Promise<SharedData> {
+  const local = await localShared();
+  if (!(await nativeHelper())) return local;
+  const r = await nativeCall<{ ok: boolean; data: SharedData | null }>({ type: 'shared-get' });
+  if (!r?.ok) return local;
+  let data = sanitize(r.data);
+  const { [SHARED_MERGED_FLAG]: merged } = await chrome.storage.local.get(SHARED_MERGED_FLAG);
+  if (!merged) {
+    // first contact of this browser with the shared file: bring its own entries along once
+    const ops: SharedOp[] = [
+      ...local.allowed.filter((v) => !data.allowed.includes(v)).map((value) => ({ op: 'add-allowed' as const, value })),
+      ...local.terms.filter((t) => !data.terms.some((x) => x.value === t.value)).map((t) => ({ op: 'add-term' as const, ...t })),
+      ...local.placeholders.filter((n) => !data.placeholders.includes(n)).map((name) => ({ op: 'add-placeholder' as const, name })),
+    ];
+    if (ops.length) {
+      const w = await nativeCall<{ ok: boolean; data: SharedData }>({ type: 'shared-op', ops });
+      if (w?.ok) data = sanitize(w.data);
+    }
+    await chrome.storage.local.set({ [SHARED_MERGED_FLAG]: true });
+  }
+  await chrome.storage.local.set({ [SHARED_KEY]: data });
+  return data;
+}
+
+async function sharedOps(ops: SharedOp[]): Promise<{ ok: boolean; data: SharedData; error?: string }> {
+  if (await nativeHelper()) {
+    await getShared(); // first-contact merge before the first write
+    const r = await nativeCall<{ ok: boolean; data: SharedData; error?: string }>({ type: 'shared-op', ops });
+    if (!r?.ok) return { ok: false, data: await localShared(), error: r?.error ?? 'helper' };
+    const data = sanitize(r.data);
+    await chrome.storage.local.set({ [SHARED_KEY]: data });
+    return { ok: true, data };
+  }
+  let data = await localShared();
+  for (const op of ops) data = applyOp(data, op);
+  await chrome.storage.local.set({ [SHARED_KEY]: data });
+  return { ok: true, data };
+}
+
+async function sessionLists(): Promise<SharedData> {
+  return sanitize((await S.get(SESSION_LISTS_KEY))[SESSION_LISTS_KEY] as SharedData | undefined);
+}
+async function sessionOps(ops: SharedOp[]): Promise<SharedData> {
+  let data = await sessionLists();
+  for (const op of ops) data = applyOp(data, op);
+  await S.set({ [SESSION_LISTS_KEY]: data });
+  return data;
 }
 
 // ---------- serialize tag-map updates across tabs ----------
@@ -77,19 +171,31 @@ function serial<T>(fn: () => Promise<T>): Promise<T> {
   return p;
 }
 
-async function process(tabId: number, text: string, allowOnce: string[] = []): Promise<ProcessResponse> {
+/** dev builds only: E2E tests set a fixed list of names instead of running the model */
+async function fakeAnalyze(text: string): Promise<AnalyzeResponse | null> {
+  const terms = ((await S.get('__fakeTerms')) as { __fakeTerms?: [string, string][] }).__fakeTerms;
+  if (!terms) return null;
+  const spans: AnalyzeResponse['spans'] = [];
+  for (const [value, label] of terms) {
+    for (let i = text.indexOf(value); i >= 0; i = text.indexOf(value, i + 1)) spans.push({ start: i, end: i + value.length, label, score: 0.99 });
+  }
+  return { ok: true, spans, ms: 1 };
+}
+
+async function process(tabId: number, text: string): Promise<ProcessResponse> {
   const t0 = Date.now();
-  const res = await toOffscreen<AnalyzeResponse | ErrorResponse>({ target: 'offscreen', type: 'analyze', text });
+  const res = (__DEV__ && (await fakeAnalyze(text))) || await engine<AnalyzeResponse | ErrorResponse>({ target: 'offscreen', type: 'analyze', text });
   if (!res?.ok) return { ok: false, error: res?.error ?? 'engine unavailable' };
+  const [shared, session] = await Promise.all([getShared().catch(() => localShared()), sessionLists()]);
   return serial(async () => {
     const { tagMap } = (await S.get('tagMap')) as { tagMap?: TagMap };
     const map: TagMap = tagMap ?? { byKey: {}, counters: {} };
-    // exceptions ("immer erlauben") live in chrome.storage.local, chosen by the user; plus "Nur dieses Mal" values
-    const stored = ((await chrome.storage.local.get(EXCEPTIONS_KEY))[EXCEPTIONS_KEY] as string[] | undefined) ?? [];
-    const allowed = new Set([...stored, ...allowOnce].map(normalizeValue));
-    const { cleaned, spans } = applyTags(text, res.spans, map, allowed);
-    const result: ProcessResult = { id: crypto.randomUUID(), original: text, cleaned, spans, ms: Date.now() - t0 };
-    await S.set({ tagMap: map, [pendingKey(tabId)]: { id: result.id, cleaned } satisfies Pending });
+    // own terms (always + this session) win over the model; allowed values (always + this session) stay readable
+    const spans = mergeSpans(res.spans, findTerms(text, [...shared.terms, ...session.terms]));
+    const allowed = new Set([...shared.allowed, ...session.allowed].map(normalizeValue));
+    const { cleaned, spans: tagged } = applyTags(text, spans, map, allowed);
+    const result: ProcessResult = { id: crypto.randomUUID(), original: text, cleaned, spans: tagged, ms: Date.now() - t0 };
+    await S.set({ tagMap: map, [pendingKey(tabId)]: { id: result.id, cleaned, length: text.length, cuts: cutsOf(tagged) } satisfies Pending });
     return { ok: true, result } as const;
   });
 }
@@ -116,12 +222,16 @@ async function deliver(tabId: number, resultId: string): Promise<DeliverResponse
 }
 
 // ---------- Große Änderung 1: staged text in the field ----------
-async function stage(tabId: number, resultId: string): Promise<boolean> {
+async function stage(tabId: number, resultId: string, upTo?: number): Promise<boolean> {
   const store = await S.get([pendingKey(tabId), targetKey(tabId)]);
   const pending = store[pendingKey(tabId)] as Pending | undefined;
   const target = store[targetKey(tabId)] as TargetRef | undefined;
   if (!pending || pending.id !== resultId || !target) return false;
-  const msg: ToContent = { target: 'content', type: 'stage', text: pending.cleaned };
+  // live typing: only the part the pane has finished (a replacement is never cut in half)
+  const text = typeof upTo === 'number' && pending.cuts && upTo < (pending.length ?? Infinity)
+    ? cleanedUpTo(pending.cleaned, pending.cuts, upTo).text
+    : pending.cleaned;
+  const msg: ToContent = { target: 'content', type: 'stage', text };
   try {
     return !!(await chrome.tabs.sendMessage(tabId, msg, { frameId: target.frameId }));
   } catch {
@@ -150,6 +260,12 @@ async function withDebugger<T>(tabId: number, fn: (t: chrome.debugger.Debuggee) 
 const cdp = (t: chrome.debugger.Debuggee, method: string, params?: object) => chrome.debugger.sendCommand(t, method, params);
 
 async function cdpEnter(tabId: number) {
+  if (!chrome.debugger) {
+    // Firefox & co.: no chrome.debugger -> the helper presses a real Enter (only into this browser's foreground window)
+    const r = await nativeCall<{ ok: boolean; reason?: string }>({ type: 'enter' });
+    if (!r?.ok) throw new Error(`enter: ${r?.reason ?? 'no helper'}`);
+    return;
+  }
   const base = { key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13 };
   await withDebugger(tabId, async (t) => {
     await cdp(t, 'Input.dispatchKeyEvent', { type: 'rawKeyDown', ...base });
@@ -159,6 +275,7 @@ async function cdpEnter(tabId: number) {
 }
 
 async function cdpInsert(tabId: number): Promise<boolean> {
+  if (!chrome.debugger) return false; // DOM insertion only
   const { [pendingKey(tabId)]: pending } = (await S.get(pendingKey(tabId))) as Record<string, Pending | undefined>;
   if (!pending) return false; // only the last cleaned result can ever be typed
   await withDebugger(tabId, (t) => cdp(t, 'Input.insertText', { text: pending.cleaned }));
@@ -176,19 +293,27 @@ chrome.runtime.onMessage.addListener((msg: ToBackground, sender, sendResponse) =
       sendResponse(tabId ?? null);
       return false;
     case 'engine-warmup':
-      return reply(toOffscreen<EngineStatus>({ target: 'offscreen', type: 'warmup' }));
+      return reply(engine<EngineStatus>({ target: 'offscreen', type: 'warmup' }));
     case 'engine-status':
-      return reply(toOffscreen<EngineStatus>({ target: 'offscreen', type: 'status' }));
+      return reply(engine<EngineStatus>({ target: 'offscreen', type: 'status' }));
     case 'process':
       if (tabId == null || !isGlass(sender)) return false;
-      return reply(process(tabId, msg.text, Array.isArray(msg.allowOnce) ? msg.allowOnce.slice(0, 200) : []));
+      return reply(process(tabId, msg.text));
+    case 'helper-info':
+      return reply(nativeHelper().then((h) => ({ connected: !!h, version: h?.version ?? null, model: !!h?.model, problem: helperProblem() })));
+    case 'lists-get':
+      if (!isGlass(sender)) return false;
+      return reply(Promise.all([getShared().catch(() => localShared()), sessionLists()]).then(([shared, session]) => ({ shared, session, helper: !!hello() })));
+    case 'lists-op':
+      if (!isGlass(sender) || !Array.isArray(msg.ops)) return false;
+      return reply(msg.scope === 'session' ? sessionOps(msg.ops.slice(0, 100)).then((data) => ({ ok: true, data })) : sharedOps(msg.ops.slice(0, 100)));
     case 'send':
       if (tabId == null || !isGlass(sender)) return false;
       return reply(deliver(tabId, msg.resultId));
 
     case 'stage':
       if (tabId == null || !isGlass(sender)) return false;
-      return reply(stage(tabId, msg.resultId));
+      return reply(stage(tabId, msg.resultId, msg.upTo));
     case 'unstage':
       if (tabId == null || !isGlass(sender)) return false;
       return reply(unstage(tabId));
@@ -249,7 +374,7 @@ async function showEnabled(on: boolean) {
   await chrome.action.setIcon({ path: iconSet(on) });
   await chrome.action.setBadgeText({ text: on ? '' : 'AUS' });
   await chrome.action.setBadgeBackgroundColor({ color: '#6f7777' });
-  await chrome.action.setTitle({ title: on ? 'Panzerglass Filter: ein (Klick = aus)' : 'Panzerglass Filter: aus (Klick = ein)' });
+  await chrome.action.setTitle({ title: on ? 'PanzerGlas Filter: ein (Klick = aus)' : 'PanzerGlas Filter: aus (Klick = ein)' });
 }
 async function isEnabled() {
   return ((await chrome.storage.local.get(ENABLED_KEY))[ENABLED_KEY] as boolean | undefined) !== false;

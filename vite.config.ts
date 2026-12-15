@@ -14,6 +14,7 @@ export default defineConfig(({ mode }) => ({
     target: 'chrome120',
     sourcemap: mode !== 'production',
     minify: mode === 'production',
+    modulePreload: false, // the Firefox background loads the engine with import(); no document-based preload helper
     rollupOptions: {
       input: {
         glass: resolve(import.meta.dirname, 'src/glass/glass.html'),

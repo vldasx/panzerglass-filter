@@ -42,3 +42,15 @@ export const SEND_STEP_TIMEOUT_MS = 800;
 
 /** How long the top frame waits for a nested frame to claim a drop. */
 export const CHILD_CLAIM_TIMEOUT_MS = 1500;
+
+/** Files the Windows installer downloads into <install>\model\<MODEL_ID>\ (paths as on Hugging Face). */
+export const MODEL_FILES: { name: string; optional?: boolean }[] = [
+  { name: 'config.json' },
+  { name: 'tokenizer.json' },
+  { name: 'tokenizer_config.json' },
+  { name: 'special_tokens_map.json', optional: true },
+  { name: MODEL_DTYPE === 'q8' ? 'onnx/model_quantized.onnx' : 'onnx/model.onnx' },
+];
+
+/** Native Messaging host name of the Windows helper "PanzerGlas Filter Dienst" (DECISIONS E18). */
+export const NATIVE_HOST = 'com.intelignz.panzerglas_filter';

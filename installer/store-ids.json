@@ -1,0 +1,5 @@
+{
+  "_hinweis": "IDs der Store-Versionen, sobald veröffentlicht. Leer = nur die entpackte Version (fester ID aus manifest.json).",
+  "chrome": "",
+  "edge": ""
+}

@@ -1,0 +1,7 @@
+{
+  "name": "com.intelignz.panzerglas_filter",
+  "description": "PanzerGlas Filter Dienst (lokale Filterung, gemeinsames Modell)",
+  "path": "start-dienst.bat",
+  "type": "stdio",
+  "allowed_origins": ["chrome-extension://nngddbbjoalafdnhojhedcmbombpnemp/"]
+}

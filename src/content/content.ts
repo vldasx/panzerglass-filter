@@ -9,10 +9,10 @@ import { readText, norm, selectAll, isEmptyField } from './insert.ts';
 import { STAGE_POLL_MS, ENABLED_KEY, TILE_POS_KEY } from '../shared/config.ts';
 import { isTextControl } from './target.ts';
 
-declare global { interface Window { __panzerglass?: boolean } }
+declare global { interface Window { __panzerglas?: boolean } }
 
-if (!window.__panzerglass) {
-  window.__panzerglass = true;
+if (!window.__panzerglas) {
+  window.__panzerglas = true;
   main();
 }
 
@@ -24,14 +24,14 @@ function main() {
 
   // ---------- probe protocol between frames (coordinates only, never text) ----------
   // A frame resolves a point: if the deepest element is a nested <iframe>, it forwards the point to it.
-  type Probe = { __panzerglassProbe: 1; phase: 'move' | 'drop' | 'clear'; x: number; y: number };
+  type Probe = { __panzerglasProbe: 1; phase: 'move' | 'drop' | 'clear'; x: number; y: number };
   let probedChild: HTMLIFrameElement | null = null;
 
   function forward(frame: HTMLIFrameElement | null, phase: Probe['phase'], x = 0, y = 0) {
     if (!frame?.contentWindow) return;
     const r = frame.getBoundingClientRect();
     const cs = getComputedStyle(frame);
-    const msg: Probe = { __panzerglassProbe: 1, phase, x: x - r.left - parseFloat(cs.borderLeftWidth) - parseFloat(cs.paddingLeft), y: y - r.top - parseFloat(cs.borderTopWidth) - parseFloat(cs.paddingTop) };
+    const msg: Probe = { __panzerglasProbe: 1, phase, x: x - r.left - parseFloat(cs.borderLeftWidth) - parseFloat(cs.paddingLeft), y: y - r.top - parseFloat(cs.borderTopWidth) - parseFloat(cs.paddingTop) };
     frame.contentWindow.postMessage(msg, '*');
   }
 
@@ -60,7 +60,7 @@ function main() {
   if (!isTop) {
     window.addEventListener('message', (e) => {
       const d = e.data as Probe;
-      if (!d || d.__panzerglassProbe !== 1 || e.source !== window.parent) return;
+      if (!d || d.__panzerglasProbe !== 1 || e.source !== window.parent) return;
       if (d.phase === 'clear') { clearProbe(); return; }
       const res = resolvePoint(d.x, d.y, d.phase, null);
       if (d.phase === 'drop') {
@@ -86,7 +86,12 @@ function main() {
       stopWatch();
       const el = target;
       if (!el || !el.isConnected) { sendResponse(false); return false; }
-      insert(el, msg.text).then((ok) => { if (ok) watch(el, msg.text); sendResponse(ok); }, () => sendResponse(false));
+      // filling the field can take the keyboard focus for a moment: keys typed meanwhile must not land in the site's
+      // field (they are raw text); they go back to the pane instead
+      const release = guardKeys(el);
+      const done = (ok: boolean) => { if (ok && msg.text) watch(el, msg.text); release(); sendResponse(ok); };
+      if (!msg.text) { if (!isEmptyField(el)) clearField(el); done(true); return false; }
+      insert(el, msg.text).then(done, () => done(false));
       return true;
     }
     if (msg.type === 'unstage') {
@@ -99,6 +104,25 @@ function main() {
     }
     return false;
   });
+
+  /** Blocks keys typed into the site's field while we fill it; hands them to the pane (top frame) and refocuses it. */
+  function guardKeys(el: Editable): () => void {
+    const win = el.ownerDocument.defaultView ?? window;
+    const inField = () => { const a = el.ownerDocument.activeElement; return !!a && (a === el || el.contains(a)); };
+    const block = (e: KeyboardEvent) => {
+      if (!e.isTrusted || !inField()) return;
+      e.preventDefault(); e.stopImmediatePropagation();
+      if (e.type === 'keydown' && !e.ctrlKey && !e.metaKey && !e.altKey && (e.key.length === 1 || e.key === 'Enter')) keysToPane?.(e.key === 'Enter' ? '\n' : e.key);
+    };
+    win.addEventListener('keydown', block, true);
+    win.addEventListener('keypress', block, true);
+    return () => {
+      if (inField()) { (el as HTMLElement).blur?.(); refocusPane?.(); }
+      window.setTimeout(() => { win.removeEventListener('keydown', block, true); win.removeEventListener('keypress', block, true); }, 200);
+    };
+  }
+  let refocusPane: (() => void) | null = null;
+  let keysToPane: ((k: string) => void) | null = null;
 
   // ---------- Große Änderung 1: watch the staged text until the site sends it ----------
   // Sent = the field was emptied or removed by the site. If the user only edits it there, it is not reported.
@@ -126,7 +150,6 @@ function main() {
     }
     selectAll(el);
     document.execCommand('delete');
-    el.blur();
   }
 
   if (isTop) mountGlass();
@@ -134,15 +157,16 @@ function main() {
   // ---------- top frame: the glass iframe ----------
   function mountGlass() {
     const EXT_ORIGIN = new URL(chrome.runtime.getURL('')).origin;
-    const TILE_W = 172, TILE_H = 92, MARGIN = 24; // small pane: bottom right by default, freely movable
+    const TILE_W = 172, TILE_H = 112, MARGIN = 24; // small pane: bottom right by default, freely movable
 
-    const host = document.createElement('panzerglass-root');
+    const host = document.createElement('panzerglas-root');
     host.style.cssText = 'all:initial !important;position:fixed !important;inset:0 !important;width:0 !important;height:0 !important;z-index:2147483647 !important;';
     const shadow = host.attachShadow({ mode: __DEV__ ? 'open' : 'closed' }); // open only in dev builds, for tests
     const frame = document.createElement('iframe');
     frame.src = chrome.runtime.getURL('glass/glass.html');
     frame.setAttribute('allowtransparency', 'true');
-    frame.setAttribute('title', 'Panzerglass Filter');
+    frame.setAttribute('allow', 'clipboard-write'); // fallback when a site's editor refuses the inserted text
+    frame.setAttribute('title', 'PanzerGlas Filter');
     frame.setAttribute('scrolling', 'no');
     const style = document.createElement('style');
     style.textContent = `
@@ -191,6 +215,8 @@ function main() {
     setMode('idle');
 
     const post = (m: ParentToGlass) => frame.contentWindow?.postMessage(m, EXT_ORIGIN);
+    refocusPane = () => { if (mode === 'staged' || mode === 'open') frame.focus(); };
+    keysToPane = (k) => post({ gs: 1, type: 'keys', text: k });
     // screen → page offset, fixed at drag start (screen coordinates do not move with the iframe)
     let offX = 0, offY = 0;
     const pagePoint = (sx: number, sy: number) => ({ x: sx - offX, y: sy - offY });
@@ -254,20 +280,19 @@ function main() {
     // A field that grew tall with the text is partly covered, so the pane never gets too small to read.
     function placeStaged() {
       const el = target?.isConnected ? target : targetFrame?.isConnected ? targetFrame : null;
-      const vw = window.innerWidth, vh = window.innerHeight, GAP = 10, EDGE = 8, KEEP = 76;
+      const vw = Math.min(window.innerWidth, document.documentElement.clientWidth || window.innerWidth), vh = window.innerHeight, GAP = 10, EDGE = 8;
       const w = Math.min(860, vw - 2 * EDGE);
       let x = (vw - w) / 2, y = EDGE, h = Math.round(vh * 0.55);
       if (el) {
         const t = visibleRect(el);
         x = Math.min(Math.max(EDGE, t.left + t.width / 2 - w / 2), vw - w - EDGE);
-        const minH = Math.round(vh * 0.45);
         const above = t.top - GAP - EDGE;
         const below = vh - t.bottom - GAP - EDGE;
         // above the field whenever there is some room (centred fields on new chats, fields at the bottom);
         // below it only when the field sits near the top and there is clearly more room underneath.
-        // Never over the field's last KEEP px (text end + Send button).
-        if (above >= 140 || above >= below) {
-          h = Math.max(above, Math.min(minH, Math.min(t.bottom, vh) - KEEP - EDGE));
+        // never over the field itself, so the filtered text in it stays readable
+        if (above >= 160 || above >= below) {
+          h = above;
         } else {
           y = t.bottom + GAP;
           h = below;
@@ -277,7 +302,8 @@ function main() {
       Object.assign(frame.style, box);
       Object.assign(pane.style, box);
     }
-    window.addEventListener('resize', () => { if (mode === 'staged') placeStaged(); else if (mode === 'idle') placeIdle(); else if (mode === 'tip') placeTip(); });
+    let stagedManual = false; // moved or resized by the user: keep it where it is
+    window.addEventListener('resize', () => { if (mode === 'staged') { if (!stagedManual) placeStaged(); } else if (mode === 'idle') placeIdle(); else if (mode === 'tip') placeTip(); });
 
     // ---------- small pane position: bottom right, or wherever the user dropped it (not on a field) ----------
     const clampTile = (p: { x: number; y: number }) => ({
@@ -342,8 +368,25 @@ function main() {
           if (mode === 'drag') void dropAt(pagePoint(m.sx, m.sy));
           break;
         case 'stage':
-          if (m.on && (mode === 'open' || mode === 'staged')) { setMode('staged'); placeStaged(); }
+          if (m.on && (mode === 'open' || mode === 'staged')) { setMode('staged'); stagedManual = false; placeStaged(); }
           else if (!m.on && mode === 'staged') { frame.removeAttribute('style'); setMode('open'); }
+          break;
+        case 'staged-move':
+        case 'staged-resize': {
+          if (mode !== 'staged') break;
+          const r = frame.getBoundingClientRect();
+          const vw = window.innerWidth, vh = window.innerHeight;
+          let x = r.left, y = r.top, w = r.width, h = r.height;
+          if (m.type === 'staged-move') { x += m.dx; y += m.dy; } else { w += m.dw; h += m.dh; }
+          w = Math.min(Math.max(320, w), vw); h = Math.min(Math.max(140, h), vh);
+          x = Math.min(Math.max(-w + 80, x), vw - 80); y = Math.min(Math.max(0, y), vh - 40);
+          const box = { left: `${x}px`, top: `${y}px`, width: `${w}px`, height: `${h}px` };
+          Object.assign(frame.style, box); Object.assign(pane.style, box);
+          stagedManual = true;
+          break;
+        }
+        case 'refocus':
+          refocusPane?.();
           break;
         case 'panel-rect':
           if (mode === 'staged') break;
