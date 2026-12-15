@@ -41,7 +41,7 @@ delete m.cross_origin_opener_policy;
 m.permissions = m.permissions.filter((p) => p !== 'offscreen' && p !== 'debugger');
 m.background = { scripts: ['background/sw.js'], type: 'module' };
 m.content_scripts = m.content_scripts.map(({ match_origin_as_fallback, ...c }) => c);
-m.browser_specific_settings = { gecko: { id: 'panzerglas-filter@zgn-software', strict_min_version: '140.0', data_collection_permissions: { required: ['none'] } } };
+m.browser_specific_settings = { gecko: { id: 'panzerglas-filter@intelignz-lab', strict_min_version: '140.0', data_collection_permissions: { required: ['none'] } } };
 writeFileSync(resolve(ff, 'manifest.json'), JSON.stringify(m, null, 2));
 console.log('postbuild: dist-firefox/ written');
 

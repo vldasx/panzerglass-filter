@@ -36,7 +36,7 @@ IDLE ──ziehen──► TARGETING ──ablegen auf Feld──► EDITING ─
 |---|---|---|
 | **IDLE** | Kleine Scheibe (172 × 92 px) **unten rechts**, frei auf dem ganzen Bildschirm verschiebbar (bleibt liegen, wo kein Eingabefeld ist), ✕ rechts über „i“ und „?“ = Erweiterung aus. Aufschrift „PanzerGlas“, darunter klein „Filter“ und „auf ein Eingabefeld ziehen“. Rechts mattweiß „i“ und „?“. Die Website funktioniert normal. | Nichts. |
 | **TARGETING** | Die Scheibe folgt dem Zeiger. Das Eingabefeld unter dem Zeiger bekommt einen dezenten Rahmen. | `elementFromPoint` + Suche nach einem editierbaren Element. |
-| **EDITING** | Die große Scheibe öffnet sich mittig über dem Tab. Die Website dahinter ist leicht abgedunkelt und unscharf. Auf dem Glas dezent „eingraviert“ *PanzerGlas Filter*, markierter Eingabebereich. | Nutzer tippt oder fügt ein; gefiltert wird nach jedem fertigen Wort. **Enter** = neue Zeile, Knopf **„Filterung fertig · übernehmen“** = in das Feld der Website (E20). |
+| **EDITING** | Die große Scheibe öffnet sich mittig über dem Tab. Die Website dahinter ist leicht abgedunkelt und unscharf. Auf dem Glas dezent „eingraviert“ *PanzerGlas Filter*, markierter Eingabebereich. | Nutzer tippt oder fügt ein; gefiltert wird nach jedem fertigen Wort. **Enter** = neue Zeile. Fertige Wörter gehen 2 s später gefiltert direkt in das Feld der Website, die letzten 3 Wörter warten (E26). |
 | **REVIEW** | Text mit markierten Änderungen: Original rot durchgestrichen, daneben grüne Kennung (`[PERSON_1]`). Unten Knopf **Senden**. | Ändert der Nutzer etwas → Senden verschwindet, zurück zu EDITING, bis erneut gefiltert wird. |
 | **SENDING** | Kurze Animation. | Einfügen in das gemerkte Feld + Senden (§6). Die Scheibe kehrt in IDLE zurück. |
 
@@ -45,13 +45,12 @@ IDLE ──ziehen──► TARGETING ──ablegen auf Feld──► EDITING ─
 Schalter `STAGE_IN_FIELD` in `src/shared/config.ts` (`false` = alter Ablauf oben).
 
 ```
-EDITING ──Knopf „übernehmen“──► STAGED ──Senden auf der Website (Knopf/Pfeil/Enter)──► IDLE („gesendet ✓“)
+EDITING (Text läuft gefiltert ins Feld, E26) ──Senden auf der Website (Knopf/Pfeil/Enter)──► IDLE („gesendet ✓“)
                      │
-                     ├─Klick auf den Text in der Scheibe─► EDITING (Text im Feld der Website wird wieder entfernt)
-                     └─Esc / ×─► IDLE (Text im Feld der Website wird wieder entfernt)
+                     └─Esc / ×─► IDLE (Rest geht gefiltert ins Feld, der Text bleibt dort)
 ```
 
-- Nach dem Knopf „Filterung fertig · übernehmen“ steht der gefilterte Text **sofort im Eingabefeld der Website** (seit E20; vorher Enter).
+- Seit E26 läuft der gefilterte Text schon beim Tippen **ins Eingabefeld der Website** (E20: Knopf „übernehmen“; davor Enter).
 - Die große Scheibe rückt nach oben (über das Feld; ist oben kein Platz, darunter), ohne Abdunklung: Das Feld und sein
   Senden-Knopf bleiben sichtbar und bedienbar.
 - Der Nutzer sendet mit dem Knopf oder Pfeil der Website (oder Enter dort). Erkennt die Erweiterung, dass das Feld

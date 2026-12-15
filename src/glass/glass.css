@@ -127,7 +127,7 @@ span.tag { color: var(--tag); background: var(--tag-bg); border-radius: 0; paddi
 /* lifted: the iframe has the pane's size; a remembered size of the big pane must not apply here */
 body.lifted .panel { left: 0; top: 0; width: 100% !important; height: 100% !important; transform: none; animation: none; }
 body.lifted .engraving { font-size: clamp(40px, 8vw, 90px); }
-body.lifted .handle { cursor: default; }
+
 body.lifted .history { display: none; }
 .review[contenteditable="true"] { line-height: 1.9; }
 
@@ -201,3 +201,14 @@ body.staged .handle { cursor: move; }
 
 /* ✕, i, ? and the list symbol stay usable above the loader */
 .panel-rail { z-index: 5; }
+
+/* 2.3: typed text that is not in the site's field yet (variant C: blue, dotted underline, light background) */
+::highlight(pg-pending) { color: #1f4e8c; background-color: rgba(31, 78, 140, .08);
+  text-decoration-line: underline; text-decoration-style: dotted; text-decoration-color: #1f4e8c; text-decoration-thickness: 1.5px; }
+.status[data-kind="busy"] { color: #1f4e8c; font-weight: 600; }
+.status[data-kind="busy"]::before { content: ""; display: inline-block; width: 9px; height: 9px; margin-right: 6px; vertical-align: -1px;
+  border: 2px solid #1f4e8c; border-right-color: transparent; border-radius: 50%; animation: pgspin .8s linear infinite; }
+.status[data-kind="ok"] { color: #1b6b3a; font-weight: 600; }
+.status[data-kind="ok"]::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; background: #2e9e5b; }
+@keyframes pgspin { to { transform: rotate(360deg); } }
+body.lifted .handle { cursor: move; }

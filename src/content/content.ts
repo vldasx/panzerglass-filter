@@ -86,7 +86,12 @@ function main() {
       stopWatch();
       const el = target;
       if (!el || !el.isConnected) { sendResponse(false); return false; }
-      insert(el, msg.text).then((ok) => { if (ok) watch(el, msg.text); sendResponse(ok); }, () => sendResponse(false));
+      // filling the field can take the keyboard focus for a moment: keys typed meanwhile must not land in the site's
+      // field (they are raw text); they go back to the pane instead
+      const release = guardKeys(el);
+      const done = (ok: boolean) => { if (ok && msg.text) watch(el, msg.text); release(); sendResponse(ok); };
+      if (!msg.text) { if (!isEmptyField(el)) clearField(el); done(true); return false; }
+      insert(el, msg.text).then(done, () => done(false));
       return true;
     }
     if (msg.type === 'unstage') {
@@ -99,6 +104,25 @@ function main() {
     }
     return false;
   });
+
+  /** Blocks keys typed into the site's field while we fill it; hands them to the pane (top frame) and refocuses it. */
+  function guardKeys(el: Editable): () => void {
+    const win = el.ownerDocument.defaultView ?? window;
+    const inField = () => { const a = el.ownerDocument.activeElement; return !!a && (a === el || el.contains(a)); };
+    const block = (e: KeyboardEvent) => {
+      if (!e.isTrusted || !inField()) return;
+      e.preventDefault(); e.stopImmediatePropagation();
+      if (e.type === 'keydown' && !e.ctrlKey && !e.metaKey && !e.altKey && (e.key.length === 1 || e.key === 'Enter')) keysToPane?.(e.key === 'Enter' ? '\n' : e.key);
+    };
+    win.addEventListener('keydown', block, true);
+    win.addEventListener('keypress', block, true);
+    return () => {
+      if (inField()) { (el as HTMLElement).blur?.(); refocusPane?.(); }
+      window.setTimeout(() => { win.removeEventListener('keydown', block, true); win.removeEventListener('keypress', block, true); }, 200);
+    };
+  }
+  let refocusPane: (() => void) | null = null;
+  let keysToPane: ((k: string) => void) | null = null;
 
   // ---------- Große Änderung 1: watch the staged text until the site sends it ----------
   // Sent = the field was emptied or removed by the site. If the user only edits it there, it is not reported.
@@ -126,7 +150,6 @@ function main() {
     }
     selectAll(el);
     document.execCommand('delete');
-    el.blur();
   }
 
   if (isTop) mountGlass();
@@ -192,6 +215,8 @@ function main() {
     setMode('idle');
 
     const post = (m: ParentToGlass) => frame.contentWindow?.postMessage(m, EXT_ORIGIN);
+    refocusPane = () => { if (mode === 'staged' || mode === 'open') frame.focus(); };
+    keysToPane = (k) => post({ gs: 1, type: 'keys', text: k });
     // screen → page offset, fixed at drag start (screen coordinates do not move with the iframe)
     let offX = 0, offY = 0;
     const pagePoint = (sx: number, sy: number) => ({ x: sx - offX, y: sy - offY });
@@ -360,6 +385,9 @@ function main() {
           stagedManual = true;
           break;
         }
+        case 'refocus':
+          refocusPane?.();
+          break;
         case 'panel-rect':
           if (mode === 'staged') break;
           Object.assign(pane.style, { left: `${m.x}px`, top: `${m.y}px`, width: `${m.w}px`, height: `${m.h}px` });

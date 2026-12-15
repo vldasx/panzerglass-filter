@@ -3,13 +3,13 @@
 Browser-Erweiterung (Chrome, Edge, Opera, Firefox; Manifest V3), die Text **lokal** anonymisiert, bevor er ein Eingabefeld im Web erreicht
 (KI-Chats, E-Mail, Formulare). Ein kleines lokales Modell erkennt personenbezogene Daten; nichts verlässt den Rechner.
 
-Version 2.2.1 · ZGN Software · Lizenz: [PolyForm Strict 1.0.0](LICENSE) (kostenlos für nicht-kommerzielle Nutzung)
+Version 2.3.0 · InteliGNZ Lab · Lizenz: [PolyForm Strict 1.0.0](LICENSE) (kostenlos für nicht-kommerzielle Nutzung)
 
 Spezifikation: [SPEC.md](SPEC.md) · Entscheidungen: [DECISIONS.md](DECISIONS.md)
 
 ## Installation unter Windows
 
-`PanzerGlasFilter-Setup-2.2.1.exe` ausführen. Der Installer legt Programm und Modell nach `C:\Program Files\PanzerGlas Filter\`,
+`PanzerGlasFilter-Setup-2.3.0.exe` ausführen. Der Installer legt Programm und Modell nach `C:\Program Files\PanzerGlas Filter\`,
 lädt das Modell (ca. 0,3 GB) von Hugging Face und richtet den PanzerGlas Filter Dienst für Chrome, Edge, Opera und Firefox ein.
 Danach öffnet sich die Anleitung zum Einschalten der Erweiterung im Browser. Details: DECISIONS E18.
 
@@ -38,8 +38,9 @@ niemals Text), Source-Maps und offener Shadow-Root für Tests.
 2. Die große Scheibe reicht beim Schreiben vom oberen bis zum unteren Rand des Fensters.
    Tippen oder einfügen. Gefiltert wird schon beim Tippen, nach jedem fertigen Wort: Original rot durchgestrichen,
    Ersatzkennung grün. **Enter** = neue Zeile.
-3. Knopf unten rechts **„Filterung fertig · übernehmen“**: Der gefilterte Text kommt ins Feld der Website, die Scheibe rückt
-   darüber, sodass Feld und Senden-Knopf sichtbar sind. Gesendet wird mit dem Knopf/Pfeil der Website.
+3. Die Scheibe sitzt über dem Feld. Jedes fertige Wort landet 2 s später gefiltert direkt im Feld der Website; die letzten
+   3 Wörter warten kurz (Namen aus mehreren Wörtern). Noch nicht übernommener Text ist blau gepunktet. Gesendet wird mit dem
+   Knopf/Pfeil der Website.
 4. **Roter Kreis** neben einem ersetzten Wort: dem LLM zeigen → *Immer erlauben* (gemeinsame Liste), *Nur dieses Mal*
    (bis zum Schließen des Browsers) oder *Abbrechen*.
 5. **Eigener Begriff:** Wort oder Wortgruppe markieren → **＋ Platzhalter** → Platzhalter wählen oder selbst eingeben →

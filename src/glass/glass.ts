@@ -8,7 +8,7 @@ import { ENABLED_KEY } from '../shared/config.ts';
 import { cleanPlaceholder, type SharedData, type SharedOp } from '../shared/shared-data.ts';
 import { ABOUT, APP_FULL_NAME, APP_NAME, APP_SUBTITLE, APP_VERSION, HELP } from '../shared/about.ts';
 
-type State = 'idle' | 'targeting' | 'editing' | 'staged';
+type State = 'idle' | 'targeting' | 'editing';
 
 interface UiState { draft: string; last: ProcessResult | null; history: HistoryEntry[] }
 
@@ -108,23 +108,23 @@ function renderHistory() {
   }));
 }
 
-function setStatus(text: string, error = false) {
+function setStatus(text: string, error = false, kind: '' | 'busy' | 'ok' = '') {
   statusEl.textContent = text;
   statusEl.classList.toggle('error', error);
+  statusEl.dataset.kind = error ? '' : kind;
 }
 
 const HINT_EDIT = 'Enter = neue Zeile · Wörter markieren = eigener Platzhalter · Esc = schließen';
-const HINT_STAGED = 'Der gefilterte Text steht im Feld darunter: dort senden. Zum Bearbeiten hier auf den Text klicken.';
 
 let enginePoll = 0;
 function renderEngine() {
   // messages can get lost (Firefox restarts its background page): ask again while the loader is up
-  if ((engine.state === 'loading' || engine.state === 'idle') && (state === 'editing' || state === 'staged')) {
+  if ((engine.state === 'loading' || engine.state === 'idle') && state === 'editing') {
     if (!enginePoll) enginePoll = window.setInterval(() => {
       bg<EngineStatus>({ target: 'background', type: 'engine-status' }).then((s) => { if (s) { engine = s; renderEngine(); } }).catch(() => {});
     }, 1500);
   } else if (enginePoll) { clearInterval(enginePoll); enginePoll = 0; }
-  const show = (state === 'editing' || state === 'staged') && (engine.state === 'loading' || engine.state === 'error');
+  const show = state === 'editing' && (engine.state === 'loading' || engine.state === 'error');
   loader.hidden = !show || (engine.state === 'loading' && engine.progress >= 1);
   if (engine.state === 'error') {
     loaderText.textContent = 'Das Modell konnte nicht geladen werden.';
@@ -142,8 +142,7 @@ function setState(s: State) {
   if (s === 'idle' || s === 'targeting') lifted = false;
   document.body.className = s;
   document.body.classList.toggle('lifted', lifted);
-  sendBtn.hidden = s !== 'editing';
-  if (s === 'editing') updateSendBtn();
+  if (s !== 'editing') sendBtn.hidden = true;
   if (s !== 'editing') hideMarkBtn();
   renderEngine();
   if (s === 'editing' && !lifted) requestAnimationFrame(reportPanelRect);
@@ -209,103 +208,241 @@ let renderedSig = '';
 const sig = (r: ProcessResult | null) => r ? JSON.stringify([r.original, r.spans.map((s) => [s.start, s.end, s.tag, !!s.allowed])]) : '';
 /** Shows `result` in the editor; keeps the caret where it was (in original-text coordinates). */
 function renderEditor(result: ProcessResult | null, text: string) {
-  const nextSig = result ? sig(result) : JSON.stringify([text]);
+  // `result` may cover only the start of `text` (typed on while it was filtered): the rest follows as plain text
+  const tail = result && text.startsWith(result.original) ? text.slice(result.original.length) : '';
+  if (result && !text.startsWith(result.original)) result = null;
+  const nextSig = result ? sig(result) + JSON.stringify(tail) : JSON.stringify([text]);
   if (nextSig === renderedSig && readEditor() === text) return;
   const caret = document.activeElement === editor ? caretOffset() : null;
   const top = editor.scrollTop;
   editor.replaceChildren(result ? renderDiff(result.original, result.spans, true) : document.createTextNode(text));
+  if (result && tail) editor.append(tail);
+  editor.normalize();
   // a trailing line break needs a <br> to be visible in contenteditable
   if (text.endsWith('\n')) editor.append(document.createElement('br'));
   renderedSig = nextSig;
   editor.scrollTop = top;
   if (caret != null) setCaret(caret);
+  if (state === 'editing') renderPending();
 }
 
-// ---------- filtering while typing: after every finished word ----------
+// ---------- filtering while typing, straight into the site's field ----------
+// Every finished word is checked COMMIT_DELAY after it was typed; the last HOLD_WORDS words wait, because they can
+// still turn out to be one name with the next word ("Thomas" + "Becker"). A pause of COMMIT_DELAY commits all.
+// Only the cleaned text of the finished part ever goes into the site's field (the service worker cuts it).
 const WORD_END = /[\s.,;:!?)\]}"'»“”‘’…/\\-]$/u;
-let liveTimer = 0;
+const COMMIT_DELAY = 2000;
+const HOLD_WORDS = 3;
+let partialTimer = 0;
+let idleTimer = 0;
 let liveSeq = 0;
 let inFlight = 0;
+/** original text that is in the site's field (as its cleaned form) */
+let committedText = '';
+let stageFailed = false;
 
 function fresh(): boolean { return !!ui.last && ui.last.original === readEditor(); }
-function updateSendBtn() {
-  const text = readEditor();
-  if (!text.trim()) { sendBtn.disabled = true; sendBtn.textContent = 'Filterung fertig · übernehmen'; return; }
-  if (inFlight) { sendBtn.disabled = true; sendBtn.textContent = 'Wird gefiltert …'; return; }
-  sendBtn.disabled = false;
-  sendBtn.textContent = fresh() ? 'Filterung fertig · übernehmen' : 'Filtern und übernehmen';
-}
 function summary(r: ProcessResult) {
   const n = r.spans.filter((s) => !s.allowed).length;
   return `${n === 0 ? 'Nichts zu ersetzen' : `${n} ${n === 1 ? 'Ersetzung' : 'Ersetzungen'}`} · ${r.ms} ms`;
 }
-function scheduleFilter(delay = 60) {
-  clearTimeout(liveTimer);
-  liveTimer = window.setTimeout(() => void filterNow(), delay);
+
+/** Start of the part that has to wait: the last `n` words (an unfinished last word counts as one). */
+function holdBack(text: string, n: number): number {
+  const starts = [...text.matchAll(/\S+/gu)].map((m) => m.index ?? 0);
+  if (starts.length <= n) return 0;
+  return starts[starts.length - n];
 }
-/** Filters the editor's text now. Resolves with the result, or null when the text changed meanwhile / failed. */
-async function filterNow(): Promise<ProcessResult | null> {
-  clearTimeout(liveTimer);
+function pendingWords(text = readEditor()): number {
+  const rest = text.startsWith(committedText) ? text.slice(committedText.length) : text;
+  return (rest.match(/\S+/gu) ?? []).length;
+}
+
+/** Shows which part is not in the site's field yet (variant C: blue, dotted underline). */
+const pendingHL = typeof Highlight === 'function' && 'highlights' in CSS ? new Highlight() : null;
+if (pendingHL) CSS.highlights.set('pg-pending', pendingHL);
+function domPoint(offset: number): { node: Node; offset: number } {
+  let left = offset;
+  const kids = [...editor.childNodes];
+  for (let i = 0; i < kids.length; i++) {
+    const n = kids[i];
+    const len = n.nodeType === Node.TEXT_NODE ? (n.nodeValue ?? '').length
+      : n instanceof HTMLElement && n.classList.contains('chip') ? (n.dataset.orig ?? '').length
+      : n instanceof HTMLElement && n.tagName === 'BR' ? 1 : (n.textContent ?? '').length;
+    if (left < len || (left === len && n.nodeType === Node.TEXT_NODE)) {
+      if (n.nodeType === Node.TEXT_NODE) return { node: n, offset: left };
+      return { node: editor, offset: left === 0 ? i : i + 1 };
+    }
+    left -= len;
+  }
+  return { node: editor, offset: kids.length };
+}
+function renderPending() {
   const text = readEditor();
-  if (!text.trim()) { ui.last = null; updateSendBtn(); return null; }
-  if (fresh()) return ui.last;
+  if (committedText && !text.startsWith(committedText)) {
+    // edited inside the part that is already in the field: that part has to be checked again
+    let i = 0;
+    while (i < text.length && text[i] === committedText[i]) i++;
+    const ws = text.slice(0, i).search(/\s\S*$/u);
+    committedText = ws > 0 ? text.slice(0, ws + 1) : '';
+  }
+  if (pendingHL) {
+    pendingHL.clear();
+    if (text.length > committedText.length) {
+      const a = domPoint(committedText.length);
+      const r = document.createRange();
+      r.setStart(a.node, a.offset);
+      r.setEnd(editor, editor.childNodes.length);
+      pendingHL.add(r);
+    }
+  }
+  renderStatus();
+}
+function renderStatus() {
+  if (stageFailed) return;
+  const text = readEditor();
+  const n = text.trim() ? pendingWords(text) : 0;
+  const r = ui.last;
+  const tail = r && r.original === text ? ` · ${summary(r)}` : '';
+  if (!text.trim()) setStatus(HINT_EDIT);
+  else if (n > 0) setStatus(`${n} ${n === 1 ? 'Wort' : 'Wörter'} in Arbeit …`, false, 'busy');
+  else setStatus(`Gefilterter Text steht bereits im Chatfeld · dort senden${tail}`, false, 'ok');
+}
+
+function scheduleCommit(wordDone: boolean, now = false) {
+  clearTimeout(idleTimer);
+  if (now) { clearTimeout(partialTimer); partialTimer = 0; void commit(true); return; }
+  idleTimer = window.setTimeout(() => void commit(true), COMMIT_DELAY);
+  if (wordDone && !partialTimer) partialTimer = window.setTimeout(() => { partialTimer = 0; void commit(false); }, COMMIT_DELAY);
+}
+
+/** Filters the editor's text. A result is used while the text only grew at the end since. */
+async function filterText(text: string): Promise<ProcessResult | null> {
+  if (ui.last && ui.last.original === text) return ui.last;
   const seq = ++liveSeq;
   inFlight++;
-  updateSendBtn();
   if (engine.state !== 'ready') setStatus('Warte auf das Modell…');
   try {
     const res = await bg<ProcessResponse>({ target: 'background', type: 'process', text });
-    if (seq !== liveSeq || readEditor() !== text) return null; // typed on meanwhile: a newer run follows
+    if (seq !== liveSeq) return null; // a newer run follows
     if (!res?.ok) { setStatus(`Text konnte nicht gefiltert werden: ${res?.error ?? 'keine Antwort'}`, true); return null; }
     if (engine.state !== 'ready') { engine = { state: 'ready', progress: 1 }; renderEngine(); }
+    const now = readEditor();
+    if (!now.startsWith(text)) return null; // changed in the middle meanwhile: a newer run follows
     ui.last = res.result;
-    ui.draft = text;
     save();
-    if (state === 'editing' || state === 'staged') renderEditor(res.result, text);
-    setStatus(`${summary(res.result)} · ${HINT_EDIT}`);
+    if (state === 'editing') renderEditor(res.result, now);
     return res.result;
   } finally {
     inFlight--;
-    updateSendBtn();
   }
+}
+
+/** Puts the finished part (all = everything) into the site's field. */
+async function commit(all: boolean): Promise<boolean> {
+  if (state !== 'editing') return false;
+  const text = readEditor();
+  if (!text.trim()) {
+    ui.last = null;
+    if (committedText) { committedText = ''; await bg<boolean>({ target: 'background', type: 'unstage' }).catch(() => false); }
+    renderPending();
+    return true;
+  }
+  const r = await filterText(text);
+  if (!r || state !== 'editing') return false;
+  let upTo = all ? r.original.length : holdBack(r.original, HOLD_WORDS);
+  // never cut a replacement in half (the service worker checks this again)
+  for (const s of r.spans) if (s.start < upTo && s.end > upTo) upTo = s.start;
+  if (!all && upTo <= committedText.length && r.original.startsWith(committedText) && !changedBefore(r, upTo)) { renderPending(); return true; }
+  const ok = await bg<boolean>({ target: 'background', type: 'stage', resultId: r.id, upTo }).catch(() => false);
+  if (state !== 'editing') return ok;
+  refocus();
+  if (!ok) { showStageFailed(r); return false; }
+  stageFailed = false;
+  sendBtn.hidden = true;
+  committedText = readEditor().startsWith(r.original.slice(0, upTo)) ? r.original.slice(0, upTo) : '';
+  committedSig = sig(r);
+  renderPending();
+  return true;
+}
+/** the replacements in the committed part differ from what is in the field (e.g. a name was allowed) */
+let committedSig = '';
+function changedBefore(r: ProcessResult, _upTo: number): boolean { return committedSig !== '' && committedSig !== sig(r) && r.spans.some((s) => s.start < committedText.length); }
+
+function refocus() {
+  toParent({ gs: 1, type: 'refocus' });
+  if (document.activeElement !== editor) {
+    const at = lastCaret;
+    editor.focus();
+    if (at != null) setCaret(at);
+  }
+}
+let lastCaret: number | null = null;
+document.addEventListener('selectionchange', () => { if (document.activeElement === editor) lastCaret = caretOffset(); });
+
+/** Some editors refuse inserted text: offer the filtered text by clipboard (still only the filtered text). */
+function showStageFailed(r: ProcessResult) {
+  stageFailed = true;
+  sendBtn.hidden = false;
+  sendBtn.disabled = false;
+  sendBtn.textContent = 'Gefilterten Text kopieren';
+  sendBtn.onclick = async () => {
+    const copied = await navigator.clipboard.writeText(r.cleaned).then(() => true, () => false);
+    setStatus(copied ? `${summary(r)} · Gefilterter Text kopiert: im Feld der Website mit Strg+V einfügen`
+      : `${summary(r)} · Einfügen ins Feld nicht möglich: Scheibe erneut auf das Feld ziehen`, !copied);
+  };
+  setStatus(`${summary(r)} · Das Feld der Website nimmt den Text nicht an: kopieren und mit Strg+V einfügen`, true);
 }
 
 function openPanel() {
   renderHistory();
   renderedSig = '';
+  committedText = ''; committedSig = ''; stageFailed = false;
+  sendBtn.hidden = true;
   renderEditor(ui.last && ui.last.original === ui.draft ? ui.last : null, ui.draft);
+  // the pane sits above the site's field from the start, so the filtered text can be seen arriving there
+  lifted = true;
   setState('editing');
-  setStatus(HINT_EDIT);
+  toParent({ gs: 1, type: 'stage', on: true });
   editor.focus();
   setCaret(ui.draft.length);
-  if (ui.draft.trim() && !fresh()) scheduleFilter(0);
+  renderPending();
+  if (ui.draft.trim()) scheduleCommit(true, true);
   historyEl.scrollTop = historyEl.scrollHeight;
   bg<EngineStatus>({ target: 'background', type: 'engine-status' }).then((s) => { if (s) { engine = s; renderEngine(); } }).catch(() => {});
 }
 
-/** ✕ / Esc. While the filtered text waits in the site's field it stays there (the user sends it on the site). */
-function collapse() {
-  if (state === 'staged') { keepStaged(); return; }
+/** ✕ / Esc: everything typed goes into the field first; the text stays there (the user sends it on the site). */
+async function collapse() {
+  if (state !== 'editing') return;
+  clearTimeout(idleTimer); clearTimeout(partialTimer); partialTimer = 0;
+  const text = readEditor();
+  if (text.trim() && !(await commit(true))) return; // could not be placed: stay open, the status says why
+  if (text.trim()) {
+    const result = ui.last;
+    if (result) ui.history.push({ original: result.original, cleaned: result.cleaned, spans: result.spans, sentAt: Date.now() });
+    ui.draft = ''; ui.last = null;
+    editor.replaceChildren();
+    renderedSig = '';
+    committedText = '';
+    closePanel();
+    flashTile('Text steht im Feld ✓', 2500);
+    return;
+  }
   closePanel();
 }
-/** Extension switched off: close without sending and take a staged text out of the field again. */
+/** Extension switched off: close without sending and take the text out of the field again. */
 function forceClose() {
-  if (state === 'staged') void unstage();
+  if (committedText) void bg<boolean>({ target: 'background', type: 'unstage' }).catch(() => false);
+  committedText = '';
   closePanel();
-}
-function keepStaged() {
-  const result = ui.last;
-  if (result) ui.history.push({ original: result.original, cleaned: result.cleaned, spans: result.spans, sentAt: Date.now() });
-  ui.draft = ''; ui.last = null;
-  editor.replaceChildren();
-  renderedSig = '';
-  closePanel();
-  flashTile('Text steht im Feld ✓', 2500);
 }
 function closePanel() {
+  clearTimeout(idleTimer); clearTimeout(partialTimer); partialTimer = 0;
   save(true);
   closeAllow(); closeMark();
   panel.style.removeProperty('--dx'); panel.style.removeProperty('--dy');
+  pendingHL?.clear();
   setState('idle');
   toParent({ gs: 1, type: 'collapse' });
 }
@@ -363,89 +500,63 @@ window.addEventListener('message', (e) => {
   } else if (m.type === 'force-close') {
     closeAllow(); closeMark();
     if (state !== 'idle' && state !== 'targeting') forceClose();
+  } else if (m.type === 'keys' && state === 'editing' && typeof m.text === 'string' && m.text.length <= 2) {
+    // typed while the site's field had the focus for a moment: belongs here
+    editor.focus();
+    if (lastCaret != null) setCaret(lastCaret);
+    document.execCommand(m.text === '\n' ? 'insertLineBreak' : 'insertText', false, m.text);
   }
 });
 
 chrome.runtime.onMessage.addListener((m: ToGlass) => {
   if (m?.target === 'glass' && m.type === 'engine-progress') { engine = m.status; renderEngine(); }
-  if (m?.target === 'glass' && m.type === 'staged-sent' && m.tabId === tabId && state === 'staged') stagedSent();
+  if (m?.target === 'glass' && m.type === 'staged-sent' && m.tabId === tabId && state === 'editing' && committedText) stagedSent();
   return false;
 });
 
 // ---------- EDITING ----------
 editor.addEventListener('beforeinput', (e) => {
-  if (state === 'staged') startEditFromStaged();
   // Enter (with or without Shift) = new line, never "send"
   if (e.inputType === 'insertParagraph') { e.preventDefault(); document.execCommand('insertLineBreak'); }
 });
 editor.addEventListener('keydown', (e) => {
-  if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); if (state === 'staged') startEditFromStaged(); document.execCommand('insertLineBreak'); }
+  if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); document.execCommand('insertLineBreak'); }
 });
 editor.addEventListener('paste', (e) => {
   e.preventDefault();
+  pasting = true;
   document.execCommand('insertText', false, e.clipboardData?.getData('text/plain') ?? '');
-  scheduleFilter(0); // pasted text is complete: filter now, not only after the next space
+  pasting = false;
+  scheduleCommit(true, true); // pasted text is complete: filter and place it now
 });
+let pasting = false;
 editor.addEventListener('input', (e) => {
   const ie = e as InputEvent;
   ui.draft = readEditor();
   save();
-  updateSendBtn();
+  renderPending();
+  if (pasting) return;
   const t = ie.inputType ?? '';
-  // a word is finished: space, punctuation, new line, paste; deleting re-filters once typing pauses
-  if (t === 'insertText' && ie.data && (ie.data.length > 1 || WORD_END.test(ie.data))) scheduleFilter(); // longer data = paste / drop / autocorrect
-  else if (t === 'insertLineBreak' || t === 'insertParagraph' || t.startsWith('insertFrom') || t === 'insertReplacementText') scheduleFilter();
-  else if (t.startsWith('delete')) scheduleFilter(700);
-  else if (t === 'insertText') clearTimeout(liveTimer); // mid-word: wait for the end of the word
-});
-editor.addEventListener('pointerdown', (e) => {
-  if ((e.target as HTMLElement).closest('.x')) return;
-  if (state === 'staged') startEditFromStaged();
+  // a word is finished: space, punctuation, new line, drop; every change commits everything after a pause
+  const wordDone = (t === 'insertText' && !!ie.data && (ie.data.length > 1 || WORD_END.test(ie.data)))
+    || t === 'insertLineBreak' || t === 'insertParagraph' || t.startsWith('insertFrom') || t === 'insertReplacementText';
+  scheduleCommit(wordDone);
 });
 
-// ---------- the button bottom right: take the filtered text over into the site's field ----------
-sendBtn.addEventListener('click', async () => {
-  if (state !== 'editing') return;
-  const result = fresh() ? ui.last : await filterNow();
-  if (!result || readEditor() !== result.original) return;
-  await stageInField(result);
-});
-
-async function stageInField(result: ProcessResult) {
-  const ok = await bg<boolean>({ target: 'background', type: 'stage', resultId: result.id }).catch(() => false);
-  if (state !== 'editing' || ui.last?.id !== result.id) { if (ok) void unstage(); return; }
-  if (!ok) {
-    // some editors refuse inserted text: hand the filtered text over by clipboard (still only the filtered text)
-    const copied = await navigator.clipboard.writeText(result.cleaned).then(() => true, () => false);
-    setStatus(copied
-      ? `${summary(result)} · Gefilterter Text kopiert: im Feld der Website mit Strg+V einfügen`
-      : `${summary(result)} · Einfügen ins Feld nicht möglich: Scheibe erneut auf das Feld ziehen`, !copied);
-    return;
-  }
-  lifted = true;
-  setState('staged');
-  setStatus(`${summary(result)} · ${HINT_STAGED}`);
-  toParent({ gs: 1, type: 'stage', on: true });
-}
-function unstage() {
-  return bg<boolean>({ target: 'background', type: 'unstage' }).catch(() => false);
-}
-/** First touch of the text while it waits in the site's field: take it out again, back to the big pane. */
-function startEditFromStaged() {
-  if (state !== 'staged') return;
-  void unstage();
-  lifted = false;
-  toParent({ gs: 1, type: 'stage', on: false });
-  setState('editing');
-  setStatus(HINT_EDIT);
-}
+/** The site sent what is in its field. Whatever was not in the field yet stays in the pane. */
 function stagedSent() {
   const result = ui.last;
+  const text = readEditor();
+  const rest = text.startsWith(committedText) ? text.slice(committedText.length).replace(/^\s+/u, '') : '';
   if (result) ui.history.push({ original: result.original, cleaned: result.cleaned, spans: result.spans, sentAt: Date.now() });
-  ui.draft = ''; ui.last = null;
-  editor.replaceChildren();
+  committedText = ''; committedSig = '';
+  ui.draft = rest; ui.last = null;
   renderedSig = '';
+  renderEditor(null, rest);
   save(true);
+  if (rest.trim()) { renderHistory(); renderPending(); scheduleCommit(true); flashTile('gesendet ✓', 2500); return; }
+  clearTimeout(idleTimer); clearTimeout(partialTimer); partialTimer = 0;
+  pendingHL?.clear();
   panel.style.removeProperty('--dx'); panel.style.removeProperty('--dy');
   setState('idle');
   toParent({ gs: 1, type: 'collapse' });
@@ -454,12 +565,12 @@ function stagedSent() {
 
 // ---------- panel: Esc, close, move ----------
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && (state === 'editing' || state === 'staged')) {
+  if (e.key === 'Escape' && state === 'editing') {
     e.preventDefault();
-    collapse();
+    void collapse();
   }
 });
-closeBtn.addEventListener('click', collapse);
+closeBtn.addEventListener('click', () => void collapse());
 
 let moving: { x: number; y: number; dx: number; dy: number } | null = null;
 // lifted above the site's field the iframe itself moves: report screen-coordinate steps to the parent
@@ -467,7 +578,7 @@ let stagedMove: { sx: number; sy: number } | null = null;
 handle.addEventListener('pointerdown', (e) => {
   if ((e.target as HTMLElement).closest('button')) return;
   handle.setPointerCapture(e.pointerId);
-  if (state === 'staged') { stagedMove = { sx: e.screenX, sy: e.screenY }; return; }
+  if (lifted) { stagedMove = { sx: e.screenX, sy: e.screenY }; return; }
   const dx = parseFloat(panel.style.getPropertyValue('--dx')) || 0;
   const dy = parseFloat(panel.style.getPropertyValue('--dy')) || 0;
   moving = { x: e.clientX, y: e.clientY, dx, dy };
@@ -503,7 +614,7 @@ grip.addEventListener('pointerdown', (e) => {
 grip.addEventListener('pointermove', (e) => {
   if (!sizing) return;
   const ddx = e.screenX - sizing.sx, ddy = e.screenY - sizing.sy;
-  if (state === 'staged') {
+  if (lifted) {
     toParent({ gs: 1, type: 'staged-resize', dw: ddx, dh: ddy });
     sizing.sx = e.screenX; sizing.sy = e.screenY;
     return;
@@ -516,7 +627,7 @@ grip.addEventListener('pointermove', (e) => {
   reportPanelRect();
 });
 grip.addEventListener('pointerup', () => {
-  if (sizing && state === 'editing') {
+  if (sizing && state === 'editing' && !lifted) {
     const r = panel.getBoundingClientRect();
     void chrome.storage.local.set({ [PANEL_SIZE_KEY]: { w: Math.round(r.width), h: Math.round(r.height) } });
   }
@@ -534,11 +645,11 @@ const getLists = () => bg<ListsResponse>({ target: 'background', type: 'lists-ge
 const listsOp = (scope: 'shared' | 'session', ops: SharedOp[]) => bg<{ ok: boolean; error?: string }>({ target: 'background', type: 'lists-op', scope, ops });
 /** After a list change: filter again; a text waiting in the site's field is replaced by the new result. */
 async function refilter() {
-  const wasStaged = state === 'staged';
-  if (wasStaged) startEditFromStaged();
+  const all = readEditor().trim() !== '' && pendingWords() === 0;
   ui.last = null;
-  const r = await filterNow();
-  if (r && wasStaged) await stageInField(r);
+  committedSig = '';
+  committedText = ''; // the field gets the new result as a whole
+  await commit(all);
 }
 
 // ---------- "i" and "?" bubbles ----------
@@ -593,7 +704,7 @@ async function renderLists() {
   const after = async (scope: 'shared' | 'session', ops: SharedOp[]) => {
     await listsOp(scope, ops).catch(() => null);
     void renderLists();
-    if (state === 'editing' || state === 'staged') void refilter();
+    if (state === 'editing') void refilter();
   };
   const row = (text: string, tag: string | null, btns: [string, string, () => void][]) => {
     const r = el('div', undefined, 'exc-row');
@@ -801,7 +912,7 @@ document.querySelectorAll('#tileSub, .eng-sub').forEach((n) => { n.textContent =
 document.querySelectorAll('.tile-ver').forEach((v) => { v.textContent = APP_VERSION; });
 
 // dev builds only: lets the E2E test stage a seeded result without running the model
-if (__DEV__) (window as unknown as { __pgStage?: () => Promise<void> }).__pgStage = () => (ui.last && state === 'editing' ? stageInField(ui.last) : Promise.resolve());
+if (__DEV__) (window as unknown as { __pgCommit?: () => Promise<boolean> }).__pgCommit = () => commit(true);
 
 // ---------- boot ----------
 restore().finally(() => {

@@ -302,6 +302,21 @@ Umsetzung von E17. Ein `PanzerGlasFilter-Setup-2.1.0.exe` (NSIS, Deutsch, ca. 50
 - ✕, i, ? und Listen liegen über der Ladeanzeige und bleiben bedienbar.
 - Einfügen filtert sofort (nicht erst nach dem nächsten Leerzeichen).
 
+## E26 — 2.3.0: direkt ins Chatfeld, InteliGNZ Lab
+
+- Kein Knopf „übernehmen“ mehr. Jedes fertige Wort wird 2 s danach gefiltert; der gefilterte Teil steht sofort im Feld der Website.
+  Die letzten 3 Wörter warten, bis klar ist, ob sie eine Einheit sind (z. B. „Thomas“ + „Becker“). Eine Pause von 2 s,
+  Einfügen und ✕/Esc schicken alles. Der Dienst (Service Worker) schneidet den gefilterten Text selbst zu und schneidet nie mitten
+  in einer Ersetzung; dafür hält er nur Lage und Platzhalter der Ersetzungen, keinen Originaltext.
+- Noch nicht im Feld: blau, gepunktet unterstrichen, leicht hinterlegt (Variante C, CSS Custom Highlight API, Chrome ≥ 105,
+  Firefox ≥ 140). Unten „N Wörter in Arbeit …“ bzw. grüner Punkt „Gefilterter Text steht bereits im Chatfeld“.
+- Die Scheibe sitzt von Anfang an über dem Feld (vorher erst nach dem Knopf). Sendet die Website, bleibt ein noch nicht übernommener Rest in der Scheibe.
+- Rich-Text-Felder brauchen zum Füllen kurz den Fokus. Tasten, die in diesem Moment im Feld der Website ankämen, werden dort
+  abgefangen und an die Scheibe zurückgegeben; danach bekommt die Scheibe den Fokus zurück. Textfelder werden ohne Fokus gefüllt.
+- Nimmt ein Feld den Text nicht an: Knopf „Gefilterten Text kopieren“.
+- Herausgeber „InteliGNZ Lab“. Native-Messaging-Name `com.intelignz.panzerglas_filter`, Firefox-ID `panzerglas-filter@intelignz-lab`
+  (noch vor der ersten Einreichung). Der Installer entfernt die alten Registry-Schlüssel `com.zgnsoftware…`.
+
 ## Bekannte Einschränkungen / auf echten Websites zu prüfen
 
 - Erster echter Modelllauf im Dienst unter Windows (E18): prüft die GitHub-Action.

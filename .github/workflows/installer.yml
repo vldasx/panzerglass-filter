@@ -35,10 +35,10 @@ jobs:
           $t = Measure-Command { Start-Process -Wait -FilePath $exe.FullName -ArgumentList '/S' }
           "install: $([int]$t.TotalSeconds) s"
           Get-ChildItem -Recurse 'C:\Program Files\PanzerGlas Filter\model' | Select-Object FullName, Length
-          foreach ($k in 'HKLM:\Software\Google\Chrome\NativeMessagingHosts\com.zgnsoftware.panzerglas_filter',
-                         'HKLM:\Software\Microsoft\Edge\NativeMessagingHosts\com.zgnsoftware.panzerglas_filter',
-                         'HKLM:\Software\Mozilla\NativeMessagingHosts\com.zgnsoftware.panzerglas_filter',
-                         'HKLM:\Software\WOW6432Node\Google\Chrome\NativeMessagingHosts\com.zgnsoftware.panzerglas_filter') {
+          foreach ($k in 'HKLM:\Software\Google\Chrome\NativeMessagingHosts\com.intelignz.panzerglas_filter',
+                         'HKLM:\Software\Microsoft\Edge\NativeMessagingHosts\com.intelignz.panzerglas_filter',
+                         'HKLM:\Software\Mozilla\NativeMessagingHosts\com.intelignz.panzerglas_filter',
+                         'HKLM:\Software\WOW6432Node\Google\Chrome\NativeMessagingHosts\com.intelignz.panzerglas_filter') {
             $v = (Get-ItemProperty $k).'(default)'; "$k = $v"; if (-not (Test-Path $v)) { throw "missing $v" }
           }
       - name: Helper with the real model, started like a browser does
@@ -49,5 +49,5 @@ jobs:
         run: |
           Start-Process -Wait -FilePath 'C:\Program Files\PanzerGlas Filter\Deinstallieren.exe' -ArgumentList '/S','_?=C:\Program Files\PanzerGlas Filter'
           if (Test-Path 'C:\Program Files\PanzerGlas Filter\dienst') { throw 'still installed' }
-          if (Test-Path 'HKLM:\Software\Google\Chrome\NativeMessagingHosts\com.zgnsoftware.panzerglas_filter') { throw 'registry left' }
+          if (Test-Path 'HKLM:\Software\Google\Chrome\NativeMessagingHosts\com.intelignz.panzerglas_filter') { throw 'registry left' }
           'uninstalled'

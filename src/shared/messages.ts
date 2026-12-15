@@ -19,7 +19,7 @@ export type ToBackground =
   | { target: 'background'; type: 'lists-op'; scope: 'shared' | 'session'; ops: SharedOp[] }
   | { target: 'background'; type: 'send'; resultId: string }
   // Große Änderung 1: put the cleaned text of a result into the target field without sending / take it out again
-  | { target: 'background'; type: 'stage'; resultId: string }
+  | { target: 'background'; type: 'stage'; resultId: string; upTo?: number }
   | { target: 'background'; type: 'unstage' }
   // content script: the staged text left the field (the site sent it)
   | { target: 'background'; type: 'staged-sent' }
@@ -61,7 +61,8 @@ export type DeliverResponse =
   | { ok: true; step: number; stepName: SendStep }
   | { ok: false; reason: DeliverFailure; detail?: string };
 
-/** glass iframe <-> parent content script, over window.postMessage. Never carries user text. */
+/** glass iframe <-> parent content script, over window.postMessage. Never carries user text (except keys typed
+ *  during a field update, which are taken away from the site and handed back to the pane). */
 export type GlassToParent =
   | { gs: 1; type: 'drag-start'; x: number; y: number; sx: number; sy: number }
   | { gs: 1; type: 'drag-move'; x: number; y: number; sx: number; sy: number }
@@ -76,6 +77,8 @@ export type GlassToParent =
   /** the lifted pane: moved / resized by the user (pixel steps) */
   | { gs: 1; type: 'staged-move'; dx: number; dy: number }
   | { gs: 1; type: 'staged-resize'; dw: number; dh: number }
+  /** after the field was filled: give the keyboard back to the pane */
+  | { gs: 1; type: 'refocus' }
 
   | { gs: 1; type: 'ready' };
 
@@ -85,4 +88,6 @@ export type ParentToGlass =
   /** bubble next to the small pane: the iframe covers the viewport, the tile is drawn at x/y */
   | { gs: 1; type: 'tip-layout'; x: number; y: number }
   /** extension switched off with the toolbar icon: close without sending */
-  | { gs: 1; type: 'force-close' };
+  | { gs: 1; type: 'force-close' }
+  /** keys the user typed while the site's field had the focus for a moment (never reach the site) */
+  | { gs: 1; type: 'keys'; text: string };

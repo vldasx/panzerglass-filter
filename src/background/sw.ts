@@ -4,7 +4,7 @@
 
 import type { ToBackground, ToOffscreen, ToContent, ProcessResponse, AnalyzeResponse, ErrorResponse, DeliverResponse } from '../shared/messages.ts';
 import type { EngineStatus, ProcessResult, TagMap } from '../shared/types.ts';
-import { applyTags, normalizeValue } from '../shared/tagger.ts';
+import { applyTags, cleanedUpTo, cutsOf, normalizeValue, type Cut } from '../shared/tagger.ts';
 import { EXCEPTIONS_KEY, ENABLED_KEY } from '../shared/config.ts';
 import { SEND_CHAIN, CHILD_CLAIM_TIMEOUT_MS } from '../shared/config.ts';
 import { hello, helperProblem, nativeCall, nativeEngineReady, nativeHelper, onNativeStatus } from './native.ts';
@@ -16,7 +16,8 @@ const S = chrome.storage.session;
 const pendingKey = (tabId: number) => `pending:${tabId}`;
 const targetKey = (tabId: number) => `target:${tabId}`;
 
-interface Pending { id: string; cleaned: string }
+/** last result of a tab: the cleaned text and where its replacements sit (no original text) */
+interface Pending { id: string; cleaned: string; length?: number; cuts?: Cut[] }
 interface TargetRef { frameId: number }
 
 // ---------- offscreen engine ----------
@@ -170,9 +171,20 @@ function serial<T>(fn: () => Promise<T>): Promise<T> {
   return p;
 }
 
+/** dev builds only: E2E tests set a fixed list of names instead of running the model */
+async function fakeAnalyze(text: string): Promise<AnalyzeResponse | null> {
+  const terms = ((await S.get('__fakeTerms')) as { __fakeTerms?: [string, string][] }).__fakeTerms;
+  if (!terms) return null;
+  const spans: AnalyzeResponse['spans'] = [];
+  for (const [value, label] of terms) {
+    for (let i = text.indexOf(value); i >= 0; i = text.indexOf(value, i + 1)) spans.push({ start: i, end: i + value.length, label, score: 0.99 });
+  }
+  return { ok: true, spans, ms: 1 };
+}
+
 async function process(tabId: number, text: string): Promise<ProcessResponse> {
   const t0 = Date.now();
-  const res = await engine<AnalyzeResponse | ErrorResponse>({ target: 'offscreen', type: 'analyze', text });
+  const res = (__DEV__ && (await fakeAnalyze(text))) || await engine<AnalyzeResponse | ErrorResponse>({ target: 'offscreen', type: 'analyze', text });
   if (!res?.ok) return { ok: false, error: res?.error ?? 'engine unavailable' };
   const [shared, session] = await Promise.all([getShared().catch(() => localShared()), sessionLists()]);
   return serial(async () => {
@@ -183,7 +195,7 @@ async function process(tabId: number, text: string): Promise<ProcessResponse> {
     const allowed = new Set([...shared.allowed, ...session.allowed].map(normalizeValue));
     const { cleaned, spans: tagged } = applyTags(text, spans, map, allowed);
     const result: ProcessResult = { id: crypto.randomUUID(), original: text, cleaned, spans: tagged, ms: Date.now() - t0 };
-    await S.set({ tagMap: map, [pendingKey(tabId)]: { id: result.id, cleaned } satisfies Pending });
+    await S.set({ tagMap: map, [pendingKey(tabId)]: { id: result.id, cleaned, length: text.length, cuts: cutsOf(tagged) } satisfies Pending });
     return { ok: true, result } as const;
   });
 }
@@ -210,12 +222,16 @@ async function deliver(tabId: number, resultId: string): Promise<DeliverResponse
 }
 
 // ---------- Große Änderung 1: staged text in the field ----------
-async function stage(tabId: number, resultId: string): Promise<boolean> {
+async function stage(tabId: number, resultId: string, upTo?: number): Promise<boolean> {
   const store = await S.get([pendingKey(tabId), targetKey(tabId)]);
   const pending = store[pendingKey(tabId)] as Pending | undefined;
   const target = store[targetKey(tabId)] as TargetRef | undefined;
   if (!pending || pending.id !== resultId || !target) return false;
-  const msg: ToContent = { target: 'content', type: 'stage', text: pending.cleaned };
+  // live typing: only the part the pane has finished (a replacement is never cut in half)
+  const text = typeof upTo === 'number' && pending.cuts && upTo < (pending.length ?? Infinity)
+    ? cleanedUpTo(pending.cleaned, pending.cuts, upTo).text
+    : pending.cleaned;
+  const msg: ToContent = { target: 'content', type: 'stage', text };
   try {
     return !!(await chrome.tabs.sendMessage(tabId, msg, { frameId: target.frameId }));
   } catch {
@@ -297,7 +313,7 @@ chrome.runtime.onMessage.addListener((msg: ToBackground, sender, sendResponse) =
 
     case 'stage':
       if (tabId == null || !isGlass(sender)) return false;
-      return reply(stage(tabId, msg.resultId));
+      return reply(stage(tabId, msg.resultId, msg.upTo));
     case 'unstage':
       if (tabId == null || !isGlass(sender)) return false;
       return reply(unstage(tabId));

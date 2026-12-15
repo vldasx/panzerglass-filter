@@ -19,8 +19,10 @@ ManifestDPIAware true
   !define VERSION "0.0.0"
 !endif
 !define APP "PanzerGlas Filter"
-!define PUBLISHER "ZGN Software"
-!define HOST "com.zgnsoftware.panzerglas_filter"
+!define PUBLISHER "InteliGNZ Lab"
+!define HOST "com.intelignz.panzerglas_filter"
+; host name up to 2.2.1 (publisher ZGN Software): removed on install
+!define OLD_HOST "com.zgnsoftware.panzerglas_filter"
 !define UNINST "Software\Microsoft\Windows\CurrentVersion\Uninstall\PanzerGlas Filter"
 
 Name "${APP} ${VERSION}"
@@ -75,6 +77,9 @@ FunctionEnd
 
 !macro HostKeys VIEW
   SetRegView ${VIEW}
+  DeleteRegKey HKLM "Software\Google\Chrome\NativeMessagingHosts\${OLD_HOST}"
+  DeleteRegKey HKLM "Software\Microsoft\Edge\NativeMessagingHosts\${OLD_HOST}"
+  DeleteRegKey HKLM "Software\Mozilla\NativeMessagingHosts\${OLD_HOST}"
   WriteRegStr HKLM "Software\Google\Chrome\NativeMessagingHosts\${HOST}" "" "$INSTDIR\dienst\host-chrome.json"
   WriteRegStr HKLM "Software\Microsoft\Edge\NativeMessagingHosts\${HOST}" "" "$INSTDIR\dienst\host-chrome.json"
   WriteRegStr HKLM "Software\Mozilla\NativeMessagingHosts\${HOST}" "" "$INSTDIR\dienst\host-firefox.json"
