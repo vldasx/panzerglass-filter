@@ -173,8 +173,10 @@ function serial<T>(fn: () => Promise<T>): Promise<T> {
 
 /** dev builds only: E2E tests set a fixed list of names instead of running the model */
 async function fakeAnalyze(text: string): Promise<AnalyzeResponse | null> {
-  const terms = ((await S.get('__fakeTerms')) as { __fakeTerms?: [string, string][] }).__fakeTerms;
+  const o = (await S.get(['__fakeTerms', '__fakeDelay'])) as { __fakeTerms?: [string, string][]; __fakeDelay?: number };
+  const terms = o.__fakeTerms;
   if (!terms) return null;
+  if (o.__fakeDelay) await new Promise((r) => setTimeout(r, o.__fakeDelay)); // a real model needs time too
   const spans: AnalyzeResponse['spans'] = [];
   for (const [value, label] of terms) {
     for (let i = text.indexOf(value); i >= 0; i = text.indexOf(value, i + 1)) spans.push({ start: i, end: i + value.length, label, score: 0.99 });

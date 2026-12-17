@@ -213,7 +213,8 @@ function renderEditor(result: ProcessResult | null, text: string) {
   if (result && !text.startsWith(result.original)) result = null;
   const nextSig = result ? sig(result) + JSON.stringify(tail) : JSON.stringify([text]);
   if (nextSig === renderedSig && readEditor() === text) return;
-  const caret = document.activeElement === editor ? caretOffset() : null;
+  // the keyboard focus may be in the site's field for a moment (while it is filled): keep the caret anyway
+  const caret = caretOffset() ?? (state === 'editing' ? lastCaret : null);
   const top = editor.scrollTop;
   editor.replaceChildren(result ? renderDiff(result.original, result.spans, true) : document.createTextNode(text));
   if (result && tail) editor.append(tail);
@@ -310,9 +311,9 @@ function renderStatus() {
 }
 
 function scheduleCommit(wordDone: boolean, now = false) {
-  clearTimeout(idleTimer);
+  clearTimeout(idleTimer); idleTimer = 0;
   if (now) { clearTimeout(partialTimer); partialTimer = 0; void commit(true); return; }
-  idleTimer = window.setTimeout(() => void commit(true), COMMIT_DELAY);
+  idleTimer = window.setTimeout(() => { idleTimer = 0; void commit(true); }, COMMIT_DELAY);
   if (wordDone && !partialTimer) partialTimer = window.setTimeout(() => { partialTimer = 0; void commit(false); }, COMMIT_DELAY);
 }
 
@@ -338,8 +339,44 @@ async function filterText(text: string): Promise<ProcessResult | null> {
   }
 }
 
-/** Puts the finished part (all = everything) into the site's field. */
-async function commit(all: boolean): Promise<boolean> {
+// One commit at a time. Two overlapping runs (the pause timer and the word timer fire together, e.g. after a final
+// "." or space; or the model takes longer than the pause) used to cancel each other's filter result and fill the
+// site's field twice at once: the last words then stayed blue for good. Requests made while a run is busy are
+// merged into one follow-up run; "everything" wins over "finished part".
+let commitBusy = false;
+let commitWanted: boolean | null = null;
+let commitWaiters: ((ok: boolean) => void)[] = [];
+/** Puts the finished part (all = everything) into the site's field. Resolves when it is there (or failed). */
+function commit(all: boolean): Promise<boolean> {
+  return new Promise((resolve) => {
+    commitWanted = commitWanted === true || all;
+    commitWaiters.push(resolve);
+    void pumpCommits();
+  });
+}
+async function pumpCommits() {
+  if (commitBusy) return;
+  commitBusy = true;
+  let lastOk = false, lastAll = false;
+  try {
+    while (commitWanted !== null) {
+      const all = commitWanted;
+      lastAll = all;
+      const waiters = commitWaiters;
+      commitWanted = null; commitWaiters = [];
+      lastOk = await commitOnce(all).catch(() => false);
+      for (const w of waiters) w(lastOk);
+    }
+  } finally {
+    commitBusy = false;
+  }
+  // words still waiting and no timer left that would bring them in: try again after a pause
+  if (lastOk && !lastAll && state === 'editing' && !idleTimer && !stageFailed && readEditor().trim() && pendingWords() > 0) {
+    idleTimer = window.setTimeout(() => { idleTimer = 0; void commit(true); }, COMMIT_DELAY);
+  }
+}
+
+async function commitOnce(all: boolean): Promise<boolean> {
   if (state !== 'editing') return false;
   const text = readEditor();
   if (!text.trim()) {
@@ -369,16 +406,22 @@ async function commit(all: boolean): Promise<boolean> {
 let committedSig = '';
 function changedBefore(r: ProcessResult, _upTo: number): boolean { return committedSig !== '' && committedSig !== sig(r) && r.spans.some((s) => s.start < committedText.length); }
 
+/** Keeps typing in the pane after the site's field was filled. The parent focuses the iframe only when it does not
+ *  have the keyboard already: focusing it again from outside took the focus off the text box and dropped keys. */
 function refocus() {
   toParent({ gs: 1, type: 'refocus' });
-  if (document.activeElement !== editor) {
-    const at = lastCaret;
-    editor.focus();
-    if (at != null) setCaret(at);
-  }
+  focusEditor();
 }
+function focusEditor() {
+  if (document.activeElement === editor) return;
+  const at = caretOffset() ?? lastCaret;
+  editor.focus();
+  if (at != null) setCaret(at);
+}
+// the iframe got the focus back (parent, or a click on the pane's frame): the text box takes it, with its caret
+window.addEventListener('focus', () => { if (state === 'editing' && !tipFor) focusEditor(); });
 let lastCaret: number | null = null;
-document.addEventListener('selectionchange', () => { if (document.activeElement === editor) lastCaret = caretOffset(); });
+document.addEventListener('selectionchange', () => { const c = caretOffset(); if (c != null) lastCaret = c; });
 
 /** Some editors refuse inserted text: offer the filtered text by clipboard (still only the filtered text). */
 function showStageFailed(r: ProcessResult) {
@@ -415,7 +458,7 @@ function openPanel() {
 /** ✕ / Esc: everything typed goes into the field first; the text stays there (the user sends it on the site). */
 async function collapse() {
   if (state !== 'editing') return;
-  clearTimeout(idleTimer); clearTimeout(partialTimer); partialTimer = 0;
+  clearTimeout(idleTimer); idleTimer = 0; clearTimeout(partialTimer); partialTimer = 0;
   const text = readEditor();
   if (text.trim() && !(await commit(true))) return; // could not be placed: stay open, the status says why
   if (text.trim()) {
@@ -438,7 +481,7 @@ function forceClose() {
   closePanel();
 }
 function closePanel() {
-  clearTimeout(idleTimer); clearTimeout(partialTimer); partialTimer = 0;
+  clearTimeout(idleTimer); idleTimer = 0; clearTimeout(partialTimer); partialTimer = 0;
   save(true);
   closeAllow(); closeMark();
   panel.style.removeProperty('--dx'); panel.style.removeProperty('--dy');
@@ -502,8 +545,9 @@ window.addEventListener('message', (e) => {
     if (state !== 'idle' && state !== 'targeting') forceClose();
   } else if (m.type === 'keys' && state === 'editing' && typeof m.text === 'string' && m.text.length <= 2) {
     // typed while the site's field had the focus for a moment: belongs here
+    const at = caretOffset() ?? lastCaret;
     editor.focus();
-    if (lastCaret != null) setCaret(lastCaret);
+    if (at != null) setCaret(at);
     document.execCommand(m.text === '\n' ? 'insertLineBreak' : 'insertText', false, m.text);
   }
 });
@@ -555,7 +599,7 @@ function stagedSent() {
   renderEditor(null, rest);
   save(true);
   if (rest.trim()) { renderHistory(); renderPending(); scheduleCommit(true); flashTile('gesendet ✓', 2500); return; }
-  clearTimeout(idleTimer); clearTimeout(partialTimer); partialTimer = 0;
+  clearTimeout(idleTimer); idleTimer = 0; clearTimeout(partialTimer); partialTimer = 0;
   pendingHL?.clear();
   panel.style.removeProperty('--dx'); panel.style.removeProperty('--dy');
   setState('idle');

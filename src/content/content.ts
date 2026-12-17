@@ -128,6 +128,7 @@ function main() {
   // Sent = the field was emptied or removed by the site. If the user only edits it there, it is not reported.
   let staged: { el: Editable; text: string; timer: number } | null = null;
   function watch(el: Editable, text: string) {
+    stopWatch(); // never two watchers: a forgotten one could report "sent" for a field we are just filling
     const timer = window.setInterval(() => {
       if (!staged) return;
       if (!el.isConnected || isEmptyField(el)) {
@@ -215,7 +216,7 @@ function main() {
     setMode('idle');
 
     const post = (m: ParentToGlass) => frame.contentWindow?.postMessage(m, EXT_ORIGIN);
-    refocusPane = () => { if (mode === 'staged' || mode === 'open') frame.focus(); };
+    refocusPane = () => { if ((mode === 'staged' || mode === 'open') && shadow.activeElement !== frame) frame.focus(); }; // focusing it again would blur the pane's text box
     keysToPane = (k) => post({ gs: 1, type: 'keys', text: k });
     // screen → page offset, fixed at drag start (screen coordinates do not move with the iframe)
     let offX = 0, offY = 0;

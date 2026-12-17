@@ -196,7 +196,9 @@ body.sending .panel { animation: fly .28s ease-in forwards; }
 body.staged .handle { cursor: move; }
 /* lists bubble: wide enough for entries, scrolls when long */
 .tip.wide { width: 340px; }
-.tip.wide #tipBody { max-height: min(70vh, 520px); overflow: auto; padding-right: 4px; }
+.tip.wide #tipBody { max-height: min(70vh, 520px, calc(100vh - 44px)); }
+/* "i" and "?" too: never taller than the window (the lifted pane can be short), the rest scrolls */
+.tip #tipBody { max-height: calc(100vh - 44px); overflow-y: auto; overscroll-behavior: contain; padding-right: 4px; }
 .exc.top { margin-top: 0; border-top: 0; padding-top: 0; }
 
 /* ✕, i, ? and the list symbol stay usable above the loader */
