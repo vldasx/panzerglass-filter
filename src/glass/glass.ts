@@ -752,7 +752,7 @@ function link(text: string, href: string) {
 function thirdParty() {
   const m = ABOUT.model;
   const box = el('div', undefined, 'third');
-  box.append(el('div', 'Modell und Engine: Fremdanbieter', 'third-title'));
+  box.append(el('div', 'Modell und Engine', 'third-title'));
   const who = el('p');
   who.append('Das Modell ist von ', el('b', m.company), ' · ', link(m.url.replace('https://', ''), m.url));
   const dl = el('dl');
