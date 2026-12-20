@@ -754,7 +754,7 @@ function thirdParty() {
   const box = el('div', undefined, 'third');
   box.append(el('div', 'Modell und Engine: Fremdanbieter', 'third-title'));
   const who = el('p');
-  who.append(`Die Erkennung stammt nicht von ${ABOUT.vendor}. Das Modell ist von `, el('b', m.company), ' · ', link(m.url.replace('https://', ''), m.url));
+  who.append('Das Modell ist von ', el('b', m.company), ' · ', link(m.url.replace('https://', ''), m.url));
   const dl = el('dl');
   const model = el('dd');
   model.append(link(m.name, m.page), el('span', m.detail, 'third-sub'));
