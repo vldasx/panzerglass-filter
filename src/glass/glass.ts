@@ -108,6 +108,13 @@ function renderHistory() {
   }));
 }
 
+/** The whole conversation of this tab stays in the pane (closing and opening again shows it); the oldest go after 200. */
+const HISTORY_MAX = 200;
+function pushHistory(r: ProcessResult) {
+  ui.history.push({ original: r.original, cleaned: r.cleaned, spans: r.spans, sentAt: Date.now() });
+  if (ui.history.length > HISTORY_MAX) ui.history.splice(0, ui.history.length - HISTORY_MAX);
+}
+
 function setStatus(text: string, error = false, kind: '' | 'busy' | 'ok' = '') {
   statusEl.textContent = text;
   statusEl.classList.toggle('error', error);
@@ -463,7 +470,7 @@ async function collapse() {
   if (text.trim() && !(await commit(true))) return; // could not be placed: stay open, the status says why
   if (text.trim()) {
     const result = ui.last;
-    if (result) ui.history.push({ original: result.original, cleaned: result.cleaned, spans: result.spans, sentAt: Date.now() });
+    if (result) pushHistory(result);
     ui.draft = ''; ui.last = null;
     editor.replaceChildren();
     renderedSig = '';
@@ -592,7 +599,7 @@ function stagedSent() {
   const result = ui.last;
   const text = readEditor();
   const rest = text.startsWith(committedText) ? text.slice(committedText.length).replace(/^\s+/u, '') : '';
-  if (result) ui.history.push({ original: result.original, cleaned: result.cleaned, spans: result.spans, sentAt: Date.now() });
+  if (result) pushHistory(result);
   committedText = ''; committedSig = '';
   ui.draft = rest; ui.last = null;
   renderedSig = '';
@@ -708,8 +715,9 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, text?: string, cls?: 
 }
 function fillTip(kind: 'info' | 'help' | 'lists') {
   tip.classList.toggle('wide', kind === 'lists');
+  tip.classList.toggle('info', kind === 'info');
   if (kind === 'lists') {
-    tipBody.replaceChildren(el('h3', 'Eigene Listen'));
+    tipBody.replaceChildren(swatches(), el('h3', 'Eigene Listen'));
     void renderLists();
     return;
   }
@@ -723,8 +731,6 @@ function fillTip(kind: 'info' | 'help' | 'lists') {
   const row = (k: string, v: string) => dl.append(el('dt', k), el('dd', v));
   row('Version', APP_VERSION);
   row('Lizenz', ABOUT.license);
-  row('Modell', ABOUT.model);
-  row('Engine', ABOUT.engine);
   row('Kontakt', ABOUT.contact);
   const dienst = el('dd', 'wird geprüft …');
   dl.append(el('dt', 'Windows-Dienst'), dienst);
@@ -735,8 +741,68 @@ function fillTip(kind: 'info' | 'help' | 'lists') {
   }).catch(() => { dienst.textContent = 'unbekannt'; });
   const ul = el('ul');
   ul.append(...ABOUT.standards.map((t) => el('li', t)));
-  tipBody.replaceChildren(el('h3', `${APP_FULL_NAME} · ${ABOUT.vendor}`), dl, el('div', 'Ausgelegt nach', 'note'), ul);
+  tipBody.replaceChildren(el('h3', `${APP_FULL_NAME} · ${ABOUT.vendor}`), dl, thirdParty(), el('div', 'Ausgelegt nach', 'note'), ul);
 }
+function link(text: string, href: string) {
+  const a = el('a', text);
+  a.href = href; a.target = '_blank'; a.rel = 'noopener noreferrer';
+  return a;
+}
+/** Model and engine come from other companies: said plainly, with their web addresses. */
+function thirdParty() {
+  const m = ABOUT.model;
+  const box = el('div', undefined, 'third');
+  box.append(el('div', 'Modell und Engine: Fremdanbieter', 'third-title'));
+  const who = el('p');
+  who.append(`Die Erkennung stammt nicht von ${ABOUT.vendor}. Das Modell ist von `, el('b', m.company), ' · ', link(m.url.replace('https://', ''), m.url));
+  const dl = el('dl');
+  const model = el('dd');
+  model.append(link(m.name, m.page), el('span', m.detail, 'third-sub'));
+  const engine = el('dd');
+  ABOUT.engine.forEach((e, i) => {
+    if (i) engine.append(el('br'));
+    engine.append(`${e.name} von ${e.company} · `, link(e.url.replace('https://', ''), e.url));
+  });
+  engine.append(el('span', ABOUT.engineNote, 'third-sub'));
+  dl.append(el('dt', 'Modell'), model, el('dt', 'Engine'), engine);
+  box.append(who, dl);
+  return box;
+}
+// ---------- glass colour: 5 light, see-through tints; chosen at the top of the lists bubble, kept for all tabs ----------
+const TINT_KEY = 'glassTint';
+const TINTS = [
+  { id: 'aqua', name: 'Aqua' },
+  { id: 'lavendel', name: 'Lavendel' },
+  { id: 'rose', name: 'Rosé' },
+  { id: 'sand', name: 'Sand' },
+  { id: 'rauch', name: 'Rauchgrau' },
+] as const;
+let tint: string = 'aqua';
+function applyTint(t: unknown) {
+  tint = TINTS.some((x) => x.id === t) ? (t as string) : 'aqua';
+  document.documentElement.dataset.tint = tint;
+  tipBody.querySelectorAll<HTMLElement>('.swatch').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.tint === tint)));
+}
+function swatches() {
+  const row = el('div', undefined, 'swatches');
+  row.setAttribute('role', 'radiogroup');
+  row.setAttribute('aria-label', 'Farbe der Scheibe');
+  for (const t of TINTS) {
+    const b = el('button', undefined, 'swatch');
+    b.type = 'button';
+    b.dataset.tint = t.id;
+    b.title = t.name;
+    b.setAttribute('role', 'radio');
+    b.setAttribute('aria-label', t.name);
+    b.setAttribute('aria-checked', String(t.id === tint));
+    b.addEventListener('click', (e) => { e.stopPropagation(); applyTint(t.id); void chrome.storage.local.set({ [TINT_KEY]: t.id }); });
+    row.append(b);
+  }
+  return row;
+}
+void chrome.storage.local.get(TINT_KEY).then((o) => applyTint(o[TINT_KEY]));
+chrome.storage.onChanged.addListener((ch, area) => { if (area === 'local' && ch[TINT_KEY]) applyTint(ch[TINT_KEY].newValue); });
+
 /** "i" bubble: the user's lists; every entry can be allowed or deleted. */
 async function renderLists() {
   const lists = await getLists().catch(() => null);
