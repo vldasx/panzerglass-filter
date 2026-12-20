@@ -3,13 +3,13 @@
 Browser-Erweiterung (Chrome, Edge, Opera, Firefox; Manifest V3), die Text **lokal** anonymisiert, bevor er ein Eingabefeld im Web erreicht
 (KI-Chats, E-Mail, Formulare). Ein kleines lokales Modell erkennt personenbezogene Daten; nichts verlässt den Rechner.
 
-Version 2.3.0 · InteliGNZ Lab · Lizenz: [PolyForm Strict 1.0.0](LICENSE) (kostenlos für nicht-kommerzielle Nutzung)
+Version 2.4.0 · InteliGNZ Lab · Lizenz: [PolyForm Strict 1.0.0](LICENSE) (kostenlos für nicht-kommerzielle Nutzung)
 
 Spezifikation: [SPEC.md](SPEC.md) · Entscheidungen: [DECISIONS.md](DECISIONS.md)
 
 ## Installation unter Windows
 
-`PanzerGlasFilter-Setup-2.3.0.exe` ausführen. Der Installer legt Programm und Modell nach `C:\Program Files\PanzerGlas Filter\`,
+`PanzerGlasFilter-Setup-2.4.0.exe` ausführen. Der Installer legt Programm und Modell nach `C:\Program Files\PanzerGlas Filter\`,
 lädt das Modell (ca. 0,3 GB) von Hugging Face und richtet den PanzerGlas Filter Dienst für Chrome, Edge, Opera und Firefox ein.
 Danach öffnet sich die Anleitung zum Einschalten der Erweiterung im Browser. Details: DECISIONS E18.
 

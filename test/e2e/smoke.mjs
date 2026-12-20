@@ -164,6 +164,25 @@ async function liveCase(name, selector) {
   check(`${name}: every key stayed in the pane`, pane.chips === 'Anna Müller|Berlin|Thomas Becker' && pane.kind === 'ok' && pane.pending === 0, JSON.stringify(pane));
   return read;
 }
+// paste first, then type on (a slow model, the last key ends a word): every word still reaches the field, in order
+async function pasteThenType(name, selector) {
+  await freshPage();
+  await sw.evaluate(() => chrome.storage.session.set({ __fakeDelay: 1200 }));
+  await dragTo(selector);
+  await page.waitForTimeout(300);
+  const read = () => page.evaluate((sel) => { const e = document.querySelector(sel); return 'value' in e ? e.value : e.innerText; }, selector);
+  await glass().locator('#review').click();
+  await glass().evaluate(() => { const dt = new DataTransfer(); dt.setData('text/plain', 'Hallo, ich bin Anna Müller aus Berlin.'); document.getElementById('review').dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true })); });
+  await page.keyboard.type(' Er wohnt in Berlin und kommt morgen.', { delay: 60 });
+  await page.waitForTimeout(6000);
+  const end = await read();
+  const pane = await glass().evaluate(() => ({ text: document.getElementById('review').innerText.replace(/×\[[A-Z_0-9]+\]/g, ''), pending: CSS.highlights.get('pg-pending')?.size, kind: document.getElementById('status').dataset.kind }));
+  check(`${name}: pasted, then typed: all words in the field`, end.trim() === 'Hallo, ich bin [PERSON_1] aus [LOCATION_1]. Er wohnt in [LOCATION_1] und kommt morgen.', JSON.stringify(end));
+  check(`${name}: pasted, then typed: nothing left blue, keys in order`, pane.text === 'Hallo, ich bin Anna Müller aus Berlin. Er wohnt in Berlin und kommt morgen.' && pane.pending === 0 && pane.kind === 'ok', JSON.stringify(pane));
+}
+await pasteThenType('paste+type textarea', '#chat');
+await pasteThenType('paste+type contenteditable', '#ce');
+
 await liveCase('live textarea', '#chat');
 {
   const read = await liveCase('live contenteditable', '#ce');
@@ -224,7 +243,21 @@ check('new line arrives in the field after the pause', fieldNl === cleaned + '\n
   check('list symbol opens the lists bubble, inside the window', !lists.hidden && lists.text.includes('ORT_ALT') && lists.inside, JSON.stringify({ ...lists, text: lists.text.slice(0, 80) }));
   const info = await glass().evaluate(() => { document.querySelector('.panel-rail .mark[data-tip=info]').click(); return new Promise((r) => setTimeout(() => r(document.getElementById('tip').textContent), 300)); });
   check('"i" shows only the info', !info.includes('ORT_ALT') && info.includes('InteliGNZ Lab'), info.slice(0, 80));
-  await glass().evaluate(() => document.querySelector('.panel-rail .mark[data-tip=info]').click());
+  // "i" and "?" never reach past the window (the lifted pane is short): what does not fit scrolls
+  for (const kind of ['info', 'help']) {
+    const fit = await glass().evaluate((kind) => {
+      const t = document.getElementById('tip');
+      if (!t.hidden && document.querySelector('.panel-rail .mark[aria-expanded=true]')?.dataset.tip !== kind) document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+      if (t.hidden) document.querySelector(`.panel-rail .mark[data-tip=${kind}]`).click();
+      return new Promise((res) => setTimeout(() => {
+        const r = t.getBoundingClientRect(); const b = document.getElementById('tipBody');
+        b.scrollTop = b.scrollHeight;
+        res({ top: Math.round(r.top), bottom: Math.round(r.bottom), vh: innerHeight, overflow: getComputedStyle(b).overflowY, scrolls: b.scrollHeight > b.clientHeight, scrolled: b.scrollTop > 0 || b.scrollHeight <= b.clientHeight });
+      }, 300));
+    }, kind);
+    check(`"${kind === 'info' ? 'i' : '?'}" bubble inside the window, scrolls to its end`, fit.top >= 0 && fit.bottom <= fit.vh && fit.overflow === 'auto' && fit.scrolled, JSON.stringify(fit));
+  }
+  await glass().evaluate(() => document.querySelector('.panel-rail .mark[data-tip=help]').click()); // closes it again
 }
 await glass().locator('#review').press('Escape');
 await page.waitForTimeout(500);
@@ -270,7 +303,8 @@ async function stagedSetup(selector) {
     const g = glass();
     const hb = await g.locator('#handle').boundingBox();
     await page.mouse.move(hb.x + 100, hb.y + 10); await page.mouse.down();
-    for (let i = 1; i <= 5; i++) await page.mouse.move(hb.x + 100 - 8 * i, hb.y + 10 + 6 * i);
+    // one step at a time: headless Chrome derives screenX from where the iframe was, so let each move land first
+    for (let i = 1; i <= 5; i++) { await page.mouse.move(hb.x + 100 - 8 * i, hb.y + 10 + 6 * i); await page.waitForTimeout(40); }
     await page.mouse.up(); await page.waitForTimeout(200);
     const gb = await g.locator('#grip').boundingBox();
     await page.mouse.move(gb.x + 9, gb.y + 9); await page.mouse.down();

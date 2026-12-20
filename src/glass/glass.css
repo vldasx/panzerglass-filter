@@ -97,8 +97,10 @@ body.idle .panel, body.targeting .panel { display: none; }
 
 .scroll { flex: 1; min-height: 0; overflow: hidden; padding: 4px 62px 8px 22px; position: relative; z-index: 1; display: flex; flex-direction: column; }
 .history { list-style: none; margin: 0 0 8px; padding: 0; display: flex; flex-direction: column; gap: 8px; flex: 0 1 auto; max-height: 38%; overflow: auto; }
-.history li { white-space: pre-wrap; word-break: break-word; padding: 8px 12px; background: rgba(255,255,255,.22); opacity: .8; font-size: 14px; }
-.history li .meta { display: block; font-size: 11px; color: var(--muted); margin-top: 4px; }
+.history li { white-space: pre-wrap; word-break: break-word; padding: 8px 12px; background: rgba(255,255,255,.34); font-size: 14px;
+  box-shadow: inset 3px 0 0 rgba(31,111,120,.45); color: rgba(15,34,38,.86); }
+.history li .meta { display: block; font-size: 11px; color: var(--muted); margin-top: 4px; text-align: right; }
+.history:not(:empty)::before { content: "Bisheriger Verlauf"; font-size: 10.5px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
 
 .current { position: relative; min-height: 140px; display: flex; flex: 1 1 auto; }
 .review { flex: 1; width: 100%; min-height: 140px; padding: 12px 14px; border-radius: 0; font: inherit; color: var(--text);
@@ -128,7 +130,9 @@ span.tag { color: var(--tag); background: var(--tag-bg); border-radius: 0; paddi
 body.lifted .panel { left: 0; top: 0; width: 100% !important; height: 100% !important; transform: none; animation: none; }
 body.lifted .engraving { font-size: clamp(40px, 8vw, 90px); }
 
-body.lifted .history { display: none; }
+/* 2.4: the earlier conversation stays visible above the text box, also on the lifted pane (scrolls on its own) */
+body.lifted .history { max-height: 45%; }
+@media (max-height: 300px) { body.lifted .history { display: none; } }
 .review[contenteditable="true"] { line-height: 1.9; }
 
 /* replacement chips: struck original + red ✕ (allow for the LLM) + green tag */
@@ -196,7 +200,10 @@ body.sending .panel { animation: fly .28s ease-in forwards; }
 body.staged .handle { cursor: move; }
 /* lists bubble: wide enough for entries, scrolls when long */
 .tip.wide { width: 340px; }
-.tip.wide #tipBody { max-height: min(70vh, 520px); overflow: auto; padding-right: 4px; }
+.tip.info { width: 360px; }
+.tip.wide #tipBody { max-height: min(70vh, 520px, calc(100vh - 44px)); }
+/* "i" and "?" too: never taller than the window (the lifted pane can be short), the rest scrolls */
+.tip #tipBody { max-height: calc(100vh - 44px); overflow-y: auto; overscroll-behavior: contain; padding-right: 4px; }
 .exc.top { margin-top: 0; border-top: 0; padding-top: 0; }
 
 /* ✕, i, ? and the list symbol stay usable above the loader */
@@ -212,3 +219,40 @@ body.staged .handle { cursor: move; }
 .status[data-kind="ok"]::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; background: #2e9e5b; }
 @keyframes pgspin { to { transform: rotate(360deg); } }
 body.lifted .handle { cursor: move; }
+
+/* 2.4: model and engine are third-party software, shown as such with their web addresses */
+.third { margin: 10px 0 2px; padding: 8px 10px; background: rgba(31,111,120,.07); box-shadow: inset 3px 0 0 #1f6f78; }
+.third-title { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: #1f6f78; margin-bottom: 3px; }
+.third p { margin: 0 0 6px; }
+.third-sub { display: block; font-size: 11.5px; color: #3d5f5d; }
+.tip a { color: #1f6f78; text-decoration: underline; text-underline-offset: 2px; }
+.tip a:hover { color: #0f4a51; }
+
+/* 2.4: version number on the big pane: grey, readable on the light glass */
+.panel-rail .tile-ver { color: rgba(14, 40, 42, .78); text-shadow: 0 1px 0 rgba(255,255,255,.6); font-size: 11px; padding-bottom: 24px; }
+
+/* 2.4: glass colours (aqua = the original design A); all light and see-through */
+:root { --tile-base: rgba(228, 246, 243, .48); --edge-strong: rgba(80,190,165,.9); }
+:root[data-tint="lavendel"] { --glass-tint: rgba(176, 160, 232, 0.22); --glass-tint-strong: rgba(206, 188, 242, 0.30);
+  --glass-edge-green: rgba(158, 140, 212, 0.55); --tile-base: rgba(242, 236, 251, .50); --edge-strong: rgba(140,118,205,.9); }
+:root[data-tint="rose"] { --glass-tint: rgba(238, 160, 182, 0.20); --glass-tint-strong: rgba(250, 196, 204, 0.30);
+  --glass-edge-green: rgba(218, 140, 162, 0.55); --tile-base: rgba(252, 237, 240, .50); --edge-strong: rgba(210,120,148,.9); }
+:root[data-tint="sand"] { --glass-tint: rgba(238, 200, 132, 0.22); --glass-tint-strong: rgba(250, 226, 164, 0.30);
+  --glass-edge-green: rgba(214, 176, 108, 0.55); --tile-base: rgba(252, 245, 228, .50); --edge-strong: rgba(196,150,70,.9); }
+:root[data-tint="rauch"] { --glass-tint: rgba(168, 178, 190, 0.22); --glass-tint-strong: rgba(206, 213, 220, 0.30);
+  --glass-edge-green: rgba(146, 158, 170, 0.55); --tile-base: rgba(241, 243, 245, .52); --edge-strong: rgba(120,134,148,.9); }
+.tile.glass { background: linear-gradient(135deg, var(--glass-tint-strong), var(--glass-tint)), var(--tile-base); }
+body.targeting .tile { box-shadow: inset 0 0 0 1px #fff, inset 0 0 0 3px var(--edge-strong), 0 18px 50px rgba(0,0,0,.3); }
+
+.swatches { display: flex; gap: 10px; padding: 2px 0 10px; margin-bottom: 8px; border-bottom: 1px solid rgba(120,196,178,.4); }
+.swatch { all: unset; cursor: pointer; width: 26px; height: 26px; border-radius: 50%; position: relative;
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,.8), inset 0 0 0 2px var(--sw-edge), 0 1px 3px rgba(10,40,45,.18);
+  background: linear-gradient(135deg, var(--sw-strong), var(--sw-tint)), var(--sw-base); }
+.swatch:hover { transform: scale(1.08); }
+.swatch:focus-visible { outline: 2px solid #1f6f78; outline-offset: 3px; }
+.swatch[aria-checked="true"] { box-shadow: inset 0 0 0 1px rgba(255,255,255,.8), inset 0 0 0 2px var(--sw-edge), 0 0 0 2px #fff, 0 0 0 4px #d32f2f; }
+.swatch[data-tint="aqua"]     { --sw-tint: rgba(140,200,228,.22); --sw-strong: rgba(150,222,212,.30); --sw-edge: rgba(120,196,178,.55); --sw-base: rgba(228,246,243,.9); }
+.swatch[data-tint="lavendel"] { --sw-tint: rgba(176,160,232,.22); --sw-strong: rgba(206,188,242,.30); --sw-edge: rgba(158,140,212,.55); --sw-base: rgba(242,236,251,.9); }
+.swatch[data-tint="rose"]     { --sw-tint: rgba(238,160,182,.20); --sw-strong: rgba(250,196,204,.30); --sw-edge: rgba(218,140,162,.55); --sw-base: rgba(252,237,240,.9); }
+.swatch[data-tint="sand"]     { --sw-tint: rgba(238,200,132,.22); --sw-strong: rgba(250,226,164,.30); --sw-edge: rgba(214,176,108,.55); --sw-base: rgba(252,245,228,.9); }
+.swatch[data-tint="rauch"]    { --sw-tint: rgba(168,178,190,.22); --sw-strong: rgba(206,213,220,.30); --sw-edge: rgba(146,158,170,.55); --sw-base: rgba(241,243,245,.9); }

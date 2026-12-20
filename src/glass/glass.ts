@@ -108,6 +108,13 @@ function renderHistory() {
   }));
 }
 
+/** The whole conversation of this tab stays in the pane (closing and opening again shows it); the oldest go after 200. */
+const HISTORY_MAX = 200;
+function pushHistory(r: ProcessResult) {
+  ui.history.push({ original: r.original, cleaned: r.cleaned, spans: r.spans, sentAt: Date.now() });
+  if (ui.history.length > HISTORY_MAX) ui.history.splice(0, ui.history.length - HISTORY_MAX);
+}
+
 function setStatus(text: string, error = false, kind: '' | 'busy' | 'ok' = '') {
   statusEl.textContent = text;
   statusEl.classList.toggle('error', error);
@@ -213,7 +220,8 @@ function renderEditor(result: ProcessResult | null, text: string) {
   if (result && !text.startsWith(result.original)) result = null;
   const nextSig = result ? sig(result) + JSON.stringify(tail) : JSON.stringify([text]);
   if (nextSig === renderedSig && readEditor() === text) return;
-  const caret = document.activeElement === editor ? caretOffset() : null;
+  // the keyboard focus may be in the site's field for a moment (while it is filled): keep the caret anyway
+  const caret = caretOffset() ?? (state === 'editing' ? lastCaret : null);
   const top = editor.scrollTop;
   editor.replaceChildren(result ? renderDiff(result.original, result.spans, true) : document.createTextNode(text));
   if (result && tail) editor.append(tail);
@@ -310,9 +318,9 @@ function renderStatus() {
 }
 
 function scheduleCommit(wordDone: boolean, now = false) {
-  clearTimeout(idleTimer);
+  clearTimeout(idleTimer); idleTimer = 0;
   if (now) { clearTimeout(partialTimer); partialTimer = 0; void commit(true); return; }
-  idleTimer = window.setTimeout(() => void commit(true), COMMIT_DELAY);
+  idleTimer = window.setTimeout(() => { idleTimer = 0; void commit(true); }, COMMIT_DELAY);
   if (wordDone && !partialTimer) partialTimer = window.setTimeout(() => { partialTimer = 0; void commit(false); }, COMMIT_DELAY);
 }
 
@@ -338,8 +346,44 @@ async function filterText(text: string): Promise<ProcessResult | null> {
   }
 }
 
-/** Puts the finished part (all = everything) into the site's field. */
-async function commit(all: boolean): Promise<boolean> {
+// One commit at a time. Two overlapping runs (the pause timer and the word timer fire together, e.g. after a final
+// "." or space; or the model takes longer than the pause) used to cancel each other's filter result and fill the
+// site's field twice at once: the last words then stayed blue for good. Requests made while a run is busy are
+// merged into one follow-up run; "everything" wins over "finished part".
+let commitBusy = false;
+let commitWanted: boolean | null = null;
+let commitWaiters: ((ok: boolean) => void)[] = [];
+/** Puts the finished part (all = everything) into the site's field. Resolves when it is there (or failed). */
+function commit(all: boolean): Promise<boolean> {
+  return new Promise((resolve) => {
+    commitWanted = commitWanted === true || all;
+    commitWaiters.push(resolve);
+    void pumpCommits();
+  });
+}
+async function pumpCommits() {
+  if (commitBusy) return;
+  commitBusy = true;
+  let lastOk = false, lastAll = false;
+  try {
+    while (commitWanted !== null) {
+      const all = commitWanted;
+      lastAll = all;
+      const waiters = commitWaiters;
+      commitWanted = null; commitWaiters = [];
+      lastOk = await commitOnce(all).catch(() => false);
+      for (const w of waiters) w(lastOk);
+    }
+  } finally {
+    commitBusy = false;
+  }
+  // words still waiting and no timer left that would bring them in: try again after a pause
+  if (lastOk && !lastAll && state === 'editing' && !idleTimer && !stageFailed && readEditor().trim() && pendingWords() > 0) {
+    idleTimer = window.setTimeout(() => { idleTimer = 0; void commit(true); }, COMMIT_DELAY);
+  }
+}
+
+async function commitOnce(all: boolean): Promise<boolean> {
   if (state !== 'editing') return false;
   const text = readEditor();
   if (!text.trim()) {
@@ -369,16 +413,22 @@ async function commit(all: boolean): Promise<boolean> {
 let committedSig = '';
 function changedBefore(r: ProcessResult, _upTo: number): boolean { return committedSig !== '' && committedSig !== sig(r) && r.spans.some((s) => s.start < committedText.length); }
 
+/** Keeps typing in the pane after the site's field was filled. The parent focuses the iframe only when it does not
+ *  have the keyboard already: focusing it again from outside took the focus off the text box and dropped keys. */
 function refocus() {
   toParent({ gs: 1, type: 'refocus' });
-  if (document.activeElement !== editor) {
-    const at = lastCaret;
-    editor.focus();
-    if (at != null) setCaret(at);
-  }
+  focusEditor();
 }
+function focusEditor() {
+  if (document.activeElement === editor) return;
+  const at = caretOffset() ?? lastCaret;
+  editor.focus();
+  if (at != null) setCaret(at);
+}
+// the iframe got the focus back (parent, or a click on the pane's frame): the text box takes it, with its caret
+window.addEventListener('focus', () => { if (state === 'editing' && !tipFor) focusEditor(); });
 let lastCaret: number | null = null;
-document.addEventListener('selectionchange', () => { if (document.activeElement === editor) lastCaret = caretOffset(); });
+document.addEventListener('selectionchange', () => { const c = caretOffset(); if (c != null) lastCaret = c; });
 
 /** Some editors refuse inserted text: offer the filtered text by clipboard (still only the filtered text). */
 function showStageFailed(r: ProcessResult) {
@@ -415,12 +465,12 @@ function openPanel() {
 /** ✕ / Esc: everything typed goes into the field first; the text stays there (the user sends it on the site). */
 async function collapse() {
   if (state !== 'editing') return;
-  clearTimeout(idleTimer); clearTimeout(partialTimer); partialTimer = 0;
+  clearTimeout(idleTimer); idleTimer = 0; clearTimeout(partialTimer); partialTimer = 0;
   const text = readEditor();
   if (text.trim() && !(await commit(true))) return; // could not be placed: stay open, the status says why
   if (text.trim()) {
     const result = ui.last;
-    if (result) ui.history.push({ original: result.original, cleaned: result.cleaned, spans: result.spans, sentAt: Date.now() });
+    if (result) pushHistory(result);
     ui.draft = ''; ui.last = null;
     editor.replaceChildren();
     renderedSig = '';
@@ -438,7 +488,7 @@ function forceClose() {
   closePanel();
 }
 function closePanel() {
-  clearTimeout(idleTimer); clearTimeout(partialTimer); partialTimer = 0;
+  clearTimeout(idleTimer); idleTimer = 0; clearTimeout(partialTimer); partialTimer = 0;
   save(true);
   closeAllow(); closeMark();
   panel.style.removeProperty('--dx'); panel.style.removeProperty('--dy');
@@ -502,8 +552,9 @@ window.addEventListener('message', (e) => {
     if (state !== 'idle' && state !== 'targeting') forceClose();
   } else if (m.type === 'keys' && state === 'editing' && typeof m.text === 'string' && m.text.length <= 2) {
     // typed while the site's field had the focus for a moment: belongs here
+    const at = caretOffset() ?? lastCaret;
     editor.focus();
-    if (lastCaret != null) setCaret(lastCaret);
+    if (at != null) setCaret(at);
     document.execCommand(m.text === '\n' ? 'insertLineBreak' : 'insertText', false, m.text);
   }
 });
@@ -548,14 +599,14 @@ function stagedSent() {
   const result = ui.last;
   const text = readEditor();
   const rest = text.startsWith(committedText) ? text.slice(committedText.length).replace(/^\s+/u, '') : '';
-  if (result) ui.history.push({ original: result.original, cleaned: result.cleaned, spans: result.spans, sentAt: Date.now() });
+  if (result) pushHistory(result);
   committedText = ''; committedSig = '';
   ui.draft = rest; ui.last = null;
   renderedSig = '';
   renderEditor(null, rest);
   save(true);
   if (rest.trim()) { renderHistory(); renderPending(); scheduleCommit(true); flashTile('gesendet ✓', 2500); return; }
-  clearTimeout(idleTimer); clearTimeout(partialTimer); partialTimer = 0;
+  clearTimeout(idleTimer); idleTimer = 0; clearTimeout(partialTimer); partialTimer = 0;
   pendingHL?.clear();
   panel.style.removeProperty('--dx'); panel.style.removeProperty('--dy');
   setState('idle');
@@ -664,8 +715,9 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, text?: string, cls?: 
 }
 function fillTip(kind: 'info' | 'help' | 'lists') {
   tip.classList.toggle('wide', kind === 'lists');
+  tip.classList.toggle('info', kind === 'info');
   if (kind === 'lists') {
-    tipBody.replaceChildren(el('h3', 'Eigene Listen'));
+    tipBody.replaceChildren(swatches(), el('h3', 'Eigene Listen'));
     void renderLists();
     return;
   }
@@ -679,8 +731,6 @@ function fillTip(kind: 'info' | 'help' | 'lists') {
   const row = (k: string, v: string) => dl.append(el('dt', k), el('dd', v));
   row('Version', APP_VERSION);
   row('Lizenz', ABOUT.license);
-  row('Modell', ABOUT.model);
-  row('Engine', ABOUT.engine);
   row('Kontakt', ABOUT.contact);
   const dienst = el('dd', 'wird geprüft …');
   dl.append(el('dt', 'Windows-Dienst'), dienst);
@@ -691,8 +741,68 @@ function fillTip(kind: 'info' | 'help' | 'lists') {
   }).catch(() => { dienst.textContent = 'unbekannt'; });
   const ul = el('ul');
   ul.append(...ABOUT.standards.map((t) => el('li', t)));
-  tipBody.replaceChildren(el('h3', `${APP_FULL_NAME} · ${ABOUT.vendor}`), dl, el('div', 'Ausgelegt nach', 'note'), ul);
+  tipBody.replaceChildren(el('h3', `${APP_FULL_NAME} · ${ABOUT.vendor}`), dl, thirdParty(), el('div', 'Ausgelegt nach', 'note'), ul);
 }
+function link(text: string, href: string) {
+  const a = el('a', text);
+  a.href = href; a.target = '_blank'; a.rel = 'noopener noreferrer';
+  return a;
+}
+/** Model and engine come from other companies: said plainly, with their web addresses. */
+function thirdParty() {
+  const m = ABOUT.model;
+  const box = el('div', undefined, 'third');
+  box.append(el('div', 'Modell und Engine', 'third-title'));
+  const who = el('p');
+  who.append('Das Modell ist von ', el('b', m.company), ' · ', link(m.url.replace('https://', ''), m.url));
+  const dl = el('dl');
+  const model = el('dd');
+  model.append(link(m.name, m.page), el('span', m.detail, 'third-sub'));
+  const engine = el('dd');
+  ABOUT.engine.forEach((e, i) => {
+    if (i) engine.append(el('br'));
+    engine.append(`${e.name} von ${e.company} · `, link(e.url.replace('https://', ''), e.url));
+  });
+  engine.append(el('span', ABOUT.engineNote, 'third-sub'));
+  dl.append(el('dt', 'Modell'), model, el('dt', 'Engine'), engine);
+  box.append(who, dl);
+  return box;
+}
+// ---------- glass colour: 5 light, see-through tints; chosen at the top of the lists bubble, kept for all tabs ----------
+const TINT_KEY = 'glassTint';
+const TINTS = [
+  { id: 'aqua', name: 'Aqua' },
+  { id: 'lavendel', name: 'Lavendel' },
+  { id: 'rose', name: 'Rosé' },
+  { id: 'sand', name: 'Sand' },
+  { id: 'rauch', name: 'Rauchgrau' },
+] as const;
+let tint: string = 'aqua';
+function applyTint(t: unknown) {
+  tint = TINTS.some((x) => x.id === t) ? (t as string) : 'aqua';
+  document.documentElement.dataset.tint = tint;
+  tipBody.querySelectorAll<HTMLElement>('.swatch').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.tint === tint)));
+}
+function swatches() {
+  const row = el('div', undefined, 'swatches');
+  row.setAttribute('role', 'radiogroup');
+  row.setAttribute('aria-label', 'Farbe der Scheibe');
+  for (const t of TINTS) {
+    const b = el('button', undefined, 'swatch');
+    b.type = 'button';
+    b.dataset.tint = t.id;
+    b.title = t.name;
+    b.setAttribute('role', 'radio');
+    b.setAttribute('aria-label', t.name);
+    b.setAttribute('aria-checked', String(t.id === tint));
+    b.addEventListener('click', (e) => { e.stopPropagation(); applyTint(t.id); void chrome.storage.local.set({ [TINT_KEY]: t.id }); });
+    row.append(b);
+  }
+  return row;
+}
+void chrome.storage.local.get(TINT_KEY).then((o) => applyTint(o[TINT_KEY]));
+chrome.storage.onChanged.addListener((ch, area) => { if (area === 'local' && ch[TINT_KEY]) applyTint(ch[TINT_KEY].newValue); });
+
 /** "i" bubble: the user's lists; every entry can be allowed or deleted. */
 async function renderLists() {
   const lists = await getLists().catch(() => null);

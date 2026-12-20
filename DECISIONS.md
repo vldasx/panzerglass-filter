@@ -317,6 +317,32 @@ Umsetzung von E17. Ein `PanzerGlasFilter-Setup-2.1.0.exe` (NSIS, Deutsch, ca. 50
 - Herausgeber „InteliGNZ Lab“. Native-Messaging-Name `com.intelignz.panzerglas_filter`, Firefox-ID `panzerglas-filter@intelignz-lab`
   (noch vor der ersten Einreichung). Der Installer entfernt die alten Registry-Schlüssel `com.zgnsoftware…`.
 
+## E27 — 2.3.1: Wörter blieben beim Tippen blau, „i“/„?“ scrollen
+
+- Fehler aus 2.3.0: Pausen-Timer und Wort-Timer feuerten oft gleichzeitig (letzte Taste „.“ oder Leerzeichen), oder das Modell
+  brauchte länger als die Pause. Zwei Läufe verwarfen dann gegenseitig ihr Filterergebnis und füllten das Feld der Website
+  gleichzeitig; danach war kein Timer mehr übrig, die letzten Wörter blieben blau. Jetzt läuft immer nur ein Übernehmen;
+  Anfragen währenddessen werden zu einem Folgelauf zusammengefasst („alles“ gewinnt). Bleiben nach einem Teil-Lauf Wörter offen,
+  folgt nach 2 s ein Lauf für alles.
+- Nach dem Füllen des Feldes fokussierte die Seite das iframe erneut, auch wenn es den Fokus schon hatte. Das nahm dem Textfeld
+  der Scheibe den Fokus, die nächsten Tasten gingen verloren. Jetzt nur noch, wenn das iframe den Fokus nicht hat; bekommt es ihn
+  zurück, setzt die Scheibe das Textfeld samt Cursor wieder.
+- Der Cursor wird beim Neuzeichnen auch dann gehalten, wenn die Tastatur kurz im Feld der Website war (sonst landeten Zeichen
+  an falscher Stelle, ein Leerzeichen rutschte ans Ende).
+- „i“ und „?“ sind nie höher als das Fenster; der Rest scrollt (die angehobene Scheibe ist oft nur ~240 px hoch).
+- Nur Dev-Build: `__fakeDelay` lässt das Test-Modell langsam antworten (E2E „einfügen, dann weitertippen“).
+
+## E28 — 2.4.0: Verlauf bleibt, Glasfarben, Modell/Engine mit Herkunft, Version lesbar
+
+- Der ganze bisherige Verlauf des Tabs steht auch in der angehobenen Scheibe über dem Textfeld („Bisheriger Verlauf“, eigene
+  Scrollleiste, höchstens 45 % der Höhe; bei weniger als 300 px Höhe ausgeblendet). Schließen und erneut Öffnen zeigt ihn wieder.
+  Höchstens 200 Einträge pro Tab, gelöscht beim Schließen des Tabs (wie bisher `chrome.storage.session`).
+- Fünf Glasfarben ganz oben in der Listen-Blase: Aqua (Design A), Lavendel, Rosé, Sand, Rauchgrau; alle hell und durchscheinend,
+  ohne Beschriftung, die aktive mit rotem Ring. Gespeichert in `chrome.storage.local` (`glassTint`), gilt sofort in allen Tabs.
+- „i“: eigener Block „Modell und Engine“: Modell von bards.ai (bards.ai, Link zur Modellseite), Engine transformers.js von
+  Hugging Face und ONNX Runtime von Microsoft, jeweils mit Web-Adresse. Die Info-Blase ist 360 px breit.
+- Versionsnummer auf der großen Scheibe dunkelgrau statt weiß (war auf dem hellen Glas kaum lesbar).
+
 ## Bekannte Einschränkungen / auf echten Websites zu prüfen
 
 - Erster echter Modelllauf im Dienst unter Windows (E18): prüft die GitHub-Action.
