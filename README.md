@@ -3,13 +3,13 @@
 Browser-Erweiterung (Chrome, Edge, Opera, Firefox; Manifest V3), die Text **lokal** anonymisiert, bevor er ein Eingabefeld im Web erreicht
 (KI-Chats, E-Mail, Formulare). Ein kleines lokales Modell erkennt personenbezogene Daten; nichts verlässt den Rechner.
 
-Version 2.4.0 · InteliGNZ Lab · Lizenz: [PolyForm Strict 1.0.0](LICENSE) (kostenlos für nicht-kommerzielle Nutzung)
+Version 2.4.1 · InteliGNZ Lab · Lizenz: [PolyForm Strict 1.0.0](LICENSE) (kostenlos für nicht-kommerzielle Nutzung)
 
 Spezifikation: [SPEC.md](SPEC.md) · Entscheidungen: [DECISIONS.md](DECISIONS.md)
 
 ## Installation unter Windows
 
-`PanzerGlasFilter-Setup-2.4.0.exe` ausführen. Der Installer legt Programm und Modell nach `C:\Program Files\PanzerGlas Filter\`,
+`PanzerGlasFilter-Setup-2.4.1.exe` ausführen. Der Installer legt Programm und Modell nach `C:\Program Files\PanzerGlas Filter\`,
 lädt das Modell (ca. 0,3 GB) von Hugging Face und richtet den PanzerGlas Filter Dienst für Chrome, Edge, Opera und Firefox ein.
 Danach öffnet sich die Anleitung zum Einschalten der Erweiterung im Browser. Details: DECISIONS E18.
 
@@ -24,8 +24,8 @@ npm run build          # Produktions-Build -> dist/
 
 Chrome → `chrome://extensions` → Entwicklermodus → **Entpackte Erweiterung laden** → `dist/` wählen.
 
-Beim ersten Ziehen der Scheibe wird das Modell (ca. 0,3 GB) einmalig von Hugging Face geladen; die Scheibe zeigt den
-Fortschritt. Danach läuft alles offline.
+Gleich nach der Installation wird das Modell (ca. 0,3 GB) einmalig im Hintergrund von Hugging Face geladen; die Seite
+„Symbol anheften“ und die Scheibe zeigen den Fortschritt. Danach läuft alles offline.
 
 `npm run build:dev` baut mit Entwickler-Protokoll (die Konsole zeigt pro Hostname, welcher Sendeschritt funktioniert hat,
 niemals Text), Source-Maps und offener Shadow-Root für Tests.
@@ -51,6 +51,9 @@ niemals Text), Source-Maps und offener Shadow-Root für Tests.
 7. Klick in den Text der Scheibe, solange er im Feld der Website steht: Die Scheibe wird wieder groß, der Text verschwindet aus dem
    Feld. **Esc** schließt ohne Senden.
 8. Symbol in der Browserleiste: Klick schaltet die Erweiterung aus (grau, „AUS“) und wieder ein.
+   Von selbst erscheint die Scheibe nur auf ChatGPT, Claude, Kimi, Gemini, Mistral, Copilot, Perplexity und DeepSeek; auf jeder
+   anderen Website bringt sie ein Klick auf das Symbol oder **Alt+Umschalt+P** (kein Zugriff auf alle Websites, DECISIONS E29).
+9. Dunkle Scheibe: Mond-Schalter neben den Farbkreisen (Listen-Symbol).
 
 „i“ auf der Scheibe zeigt Version, Lizenz, Modell und Standards, „?“ eine Kurzanleitung.
 

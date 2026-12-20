@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PanzerGlas Filter: Symbol anheften</title>
+  <link rel="icon" href="/icons/on-32.png">
+  <link rel="stylesheet" href="./welcome.css">
+</head>
+<body>
+  <main>
+    <header class="head">
+      <img src="/icons/on-128.png" alt="" width="56" height="56">
+      <div>
+        <h1>PanzerGlas Filter ist installiert</h1>
+        <p class="lead">Noch ein Schritt: das Symbol anheften, damit es immer in der Leiste sichtbar ist.</p>
+      </div>
+    </header>
+
+    <!-- picture of the browser's toolbar: puzzle piece -> pin next to "PanzerGlas Filter" -> icon stays -->
+    <figure class="shot" aria-label="So wird das Symbol angeheftet">
+      <div class="bar">
+        <span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
+        <span class="url">chatgpt.com</span>
+        <span class="tb">
+          <span class="pinned" title="Nach dem Anheften"><img src="/icons/on-32.png" alt="" width="18" height="18"><b class="num n3">3</b></span>
+          <span class="puzzle"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 3.5a2 2 0 0 1 4 0V5h3.5A1.5 1.5 0 0 1 19 6.5V10h-1.5a2 2 0 0 0 0 4H19v3.5a1.5 1.5 0 0 1-1.5 1.5H14v-1.5a2 2 0 0 0-4 0V19H6.5A1.5 1.5 0 0 1 5 17.5V14h1.5a2 2 0 0 0 0-4H5V6.5A1.5 1.5 0 0 1 6.5 5H10z"/></svg><b class="num n1">1</b></span>
+          <span class="menu-dots" aria-hidden="true">⋮</span>
+        </span>
+      </div>
+      <div class="drop">
+        <div class="drop-title">Erweiterungen</div>
+        <div class="drop-row">
+          <img src="/icons/on-32.png" alt="" width="18" height="18">
+          <span>PanzerGlas Filter</span>
+          <span class="pin"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 3l6 6-2 1-3 3 .5 4.5L15 19l-4-4-5 5-1-1 5-5-4-4 1.5-1.5L12 9l3-3z"/></svg><b class="num n2">2</b></span>
+        </div>
+      </div>
+    </figure>
+
+    <ol class="steps">
+      <li><b>Puzzleteil</b> oben rechts neben der Adressleiste anklicken (Erweiterungen).</li>
+      <li>Neben <b>PanzerGlas Filter</b> auf die <b>Stecknadel</b> klicken.</li>
+      <li>Fertig: Das Symbol bleibt in der Leiste. Ein Klick darauf schaltet den Filter ein und aus.</li>
+    </ol>
+
+    <section class="card">
+      <h2>Wo die Scheibe erscheint</h2>
+      <p>Auf <b>ChatGPT, Claude, Kimi, Gemini, Mistral, Copilot, Perplexity</b> und <b>DeepSeek</b> erscheint die kleine Scheibe
+        von selbst unten rechts.</p>
+      <p>Auf jeder anderen Website: das Symbol anklicken oder <kbd>Alt</kbd> + <kbd>Umschalt</kbd> + <kbd>P</kbd> drücken.
+        Auf andere Websites hat die Erweiterung sonst keinen Zugriff.</p>
+    </section>
+
+    <section class="card">
+      <h2>Erkennungsmodell</h2>
+      <p id="modelText">Wird geprüft …</p>
+      <div class="progress" id="modelBar" hidden><div id="modelFill"></div></div>
+      <p class="sub">Einmaliger Download von Hugging Face (ca. 300 MB). Danach läuft alles offline, kein Text verlässt den Rechner.</p>
+      <button id="retry" type="button" hidden>Erneut laden</button>
+    </section>
+  </main>
+  <script type="module" src="./welcome.ts"></script>
+</body>
+</html>

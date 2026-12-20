@@ -381,13 +381,57 @@ async function showEnabled(on: boolean) {
 async function isEnabled() {
   return ((await chrome.storage.local.get(ENABLED_KEY))[ENABLED_KEY] as boolean | undefined) !== false;
 }
-chrome.action.onClicked.addListener(async () => {
-  const on = !(await isEnabled());
-  await chrome.storage.local.set({ [ENABLED_KEY]: on }); // content scripts react to the change
-  await showEnabled(on);
+// ---------- toolbar icon / shortcut (2.4.1, DECISIONS E29) ----------
+// The content script runs by itself only on the chat sites listed in the manifest. On every other site a click on the
+// icon (or Alt+Shift+P) puts it into that tab via activeTab: no standing access to all websites.
+// Click where the pane is already shown = off (all tabs), click when off = on again and shown in this tab.
+async function hasContentScript(tabId: number): Promise<boolean> {
+  const ping: ToContent = { target: 'content', type: 'ping' };
+  return chrome.tabs.sendMessage(tabId, ping, { frameId: 0 }).then((r) => r === true, () => false);
+}
+async function injectInto(tabId: number): Promise<boolean> {
+  try {
+    // all frames the tab grants access to (activeTab covers the top frame's site; other sites' frames are skipped)
+    await chrome.scripting.executeScript({ target: { tabId, allFrames: true }, files: ['content/content.js'] });
+    return true;
+  } catch {
+    return false; // chrome:// pages, the Web Store, PDF viewer …
+  }
+}
+chrome.action.onClicked.addListener(async (tab) => {
+  const on = await isEnabled();
+  const present = tab.id != null && (await hasContentScript(tab.id));
+  if (on && present) {
+    await chrome.storage.local.set({ [ENABLED_KEY]: false }); // content scripts react to the change
+    await showEnabled(false);
+    return;
+  }
+  if (!on) { await chrome.storage.local.set({ [ENABLED_KEY]: true }); await showEnabled(true); }
+  if (tab.id != null && !present) await injectInto(tab.id);
+});
+
+// ---------- after installing: model in the background, "pin the icon" page ----------
+async function warmupAfterInstall() {
+  // the Windows helper brings its own model; otherwise the browser engine downloads it now, not at the first use
+  await engine<EngineStatus>({ target: 'offscreen', type: 'warmup' }).catch(() => {});
+}
+/** tabs of the listed chat sites that were open before the install get the pane without reloading */
+async function injectIntoOpenChatTabs() {
+  const matches = chrome.runtime.getManifest().content_scripts?.[0]?.matches ?? [];
+  if (!matches.length) return;
+  const tabs = await chrome.tabs.query({ url: matches }).catch(() => [] as chrome.tabs.Tab[]);
+  for (const t of tabs) if (t.id != null && !t.discarded && !(await hasContentScript(t.id))) await injectInto(t.id);
+}
+chrome.runtime.onInstalled.addListener((d) => {
+  void isEnabled().then(showEnabled);
+  if (d.reason === 'install') {
+    void injectIntoOpenChatTabs();
+    void warmupAfterInstall();
+    // Chrome, Edge, Opera hide new icons in the extensions menu; Firefox puts it on the toolbar itself (default_area)
+    if (chrome.offscreen) void chrome.tabs.create({ url: chrome.runtime.getURL('welcome/welcome.html') });
+  }
 });
 chrome.runtime.onStartup.addListener(() => { void isEnabled().then(showEnabled); });
-chrome.runtime.onInstalled.addListener(() => { void isEnabled().then(showEnabled); });
 void isEnabled().then(showEnabled);
 
 chrome.tabs.onRemoved.addListener((tabId) => {

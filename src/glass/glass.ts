@@ -21,6 +21,9 @@ const statusEl = $('status'), sendBtn = $<HTMLButtonElement>('send');
 const loader = $('loader'), loaderText = $('loaderText'), barFill = $('barFill');
 
 const bg = <T>(m: ToBackground) => chrome.runtime.sendMessage(m) as Promise<T>;
+/** 2.4.1: „Gefilterten Text kopieren“ waits this long before it is offered (see showStageFailed) */
+const COPY_OFFER_DELAY_MS = 5000;
+let copyOfferTimer = 0;
 const toParent = (m: GlassToParent) => window.parent.postMessage(m, '*'); // carries no text
 
 let state: State = 'idle';
@@ -149,7 +152,7 @@ function setState(s: State) {
   if (s === 'idle' || s === 'targeting') lifted = false;
   document.body.className = s;
   document.body.classList.toggle('lifted', lifted);
-  if (s !== 'editing') sendBtn.hidden = true;
+  if (s !== 'editing') hideCopyOffer();
   if (s !== 'editing') hideMarkBtn();
   renderEngine();
   if (s === 'editing' && !lifted) requestAnimationFrame(reportPanelRect);
@@ -403,7 +406,7 @@ async function commitOnce(all: boolean): Promise<boolean> {
   refocus();
   if (!ok) { showStageFailed(r); return false; }
   stageFailed = false;
-  sendBtn.hidden = true;
+  hideCopyOffer();
   committedText = readEditor().startsWith(r.original.slice(0, upTo)) ? r.original.slice(0, upTo) : '';
   committedSig = sig(r);
   renderPending();
@@ -430,10 +433,12 @@ window.addEventListener('focus', () => { if (state === 'editing' && !tipFor) foc
 let lastCaret: number | null = null;
 document.addEventListener('selectionchange', () => { const c = caretOffset(); if (c != null) lastCaret = c; });
 
-/** Some editors refuse inserted text: offer the filtered text by clipboard (still only the filtered text). */
+/** Some editors refuse inserted text: offer the filtered text by clipboard (still only the filtered text).
+ *  2.4.1: the offer appears only after COPY_OFFER_DELAY_MS, so a field that is just slow (it takes the next try)
+ *  does not flash the button and the warning while typing. */
+function hideCopyOffer() { clearTimeout(copyOfferTimer); copyOfferTimer = 0; sendBtn.hidden = true; }
 function showStageFailed(r: ProcessResult) {
   stageFailed = true;
-  sendBtn.hidden = false;
   sendBtn.disabled = false;
   sendBtn.textContent = 'Gefilterten Text kopieren';
   sendBtn.onclick = async () => {
@@ -441,14 +446,20 @@ function showStageFailed(r: ProcessResult) {
     setStatus(copied ? `${summary(r)} · Gefilterter Text kopiert: im Feld der Website mit Strg+V einfügen`
       : `${summary(r)} · Einfügen ins Feld nicht möglich: Scheibe erneut auf das Feld ziehen`, !copied);
   };
-  setStatus(`${summary(r)} · Das Feld der Website nimmt den Text nicht an: kopieren und mit Strg+V einfügen`, true);
+  if (!sendBtn.hidden || copyOfferTimer) return; // already offered or on its way
+  copyOfferTimer = window.setTimeout(() => {
+    copyOfferTimer = 0;
+    if (!stageFailed || state !== 'editing') return;
+    sendBtn.hidden = false;
+    setStatus(`${summary(r)} · Das Feld der Website nimmt den Text nicht an: kopieren und mit Strg+V einfügen`, true);
+  }, COPY_OFFER_DELAY_MS);
 }
 
 function openPanel() {
   renderHistory();
   renderedSig = '';
   committedText = ''; committedSig = ''; stageFailed = false;
-  sendBtn.hidden = true;
+  hideCopyOffer();
   renderEditor(ui.last && ui.last.original === ui.draft ? ui.last : null, ui.draft);
   // the pane sits above the site's field from the start, so the filtered text can be seen arriving there
   lifted = true;
@@ -770,6 +781,9 @@ function thirdParty() {
 }
 // ---------- glass colour: 5 light, see-through tints; chosen at the top of the lists bubble, kept for all tabs ----------
 const TINT_KEY = 'glassTint';
+const DARK_KEY = 'glassDark';
+const systemDark = window.matchMedia('(prefers-color-scheme: dark)');
+let darkChoice: boolean | null = null;
 const TINTS = [
   { id: 'aqua', name: 'Aqua' },
   { id: 'lavendel', name: 'Lavendel' },
@@ -798,10 +812,42 @@ function swatches() {
     b.addEventListener('click', (e) => { e.stopPropagation(); applyTint(t.id); void chrome.storage.local.set({ [TINT_KEY]: t.id }); });
     row.append(b);
   }
+  row.append(darkSwitch());
   return row;
 }
-void chrome.storage.local.get(TINT_KEY).then((o) => applyTint(o[TINT_KEY]));
-chrome.storage.onChanged.addListener((ch, area) => { if (area === 'local' && ch[TINT_KEY]) applyTint(ch[TINT_KEY].newValue); });
+void chrome.storage.local.get([TINT_KEY, DARK_KEY]).then((o) => { applyTint(o[TINT_KEY]); applyDark(o[DARK_KEY]); });
+chrome.storage.onChanged.addListener((ch, area) => {
+  if (area !== 'local') return;
+  if (ch[TINT_KEY]) applyTint(ch[TINT_KEY].newValue);
+  if (ch[DARK_KEY]) applyDark(ch[DARK_KEY].newValue);
+});
+
+// ---------- 2.4.1: dark glass, switched next to the colour circles; kept for all tabs ----------
+// Not chosen yet: follows the system setting. The light glass stays exactly as in 2.4.0.
+function isDark() { return darkChoice ?? systemDark.matches; }
+function applyDark(v: unknown) {
+  darkChoice = typeof v === 'boolean' ? v : null;
+  const on = isDark();
+  if (on) document.documentElement.dataset.dark = '1'; else delete document.documentElement.dataset.dark;
+  tipBody.querySelectorAll<HTMLElement>('.dark-switch').forEach((b) => b.setAttribute('aria-checked', String(on)));
+}
+systemDark.addEventListener('change', () => { if (darkChoice === null) applyDark(null); });
+function darkSwitch() {
+  const b = el('button', undefined, 'dark-switch');
+  b.type = 'button';
+  b.setAttribute('role', 'switch');
+  b.setAttribute('aria-checked', String(isDark()));
+  b.setAttribute('aria-label', 'Dunkle Scheibe');
+  b.title = 'Dunkle Scheibe ein/aus';
+  b.innerHTML = '<svg class="moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg><span class="knob-track" aria-hidden="true"><span class="knob"></span></span>';
+  b.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const on = !isDark();
+    applyDark(on);
+    void chrome.storage.local.set({ [DARK_KEY]: on });
+  });
+  return b;
+}
 
 /** "i" bubble: the user's lists; every entry can be allowed or deleted. */
 async function renderLists() {

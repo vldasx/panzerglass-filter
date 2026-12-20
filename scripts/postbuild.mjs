@@ -7,7 +7,13 @@ import { fileURLToPath } from 'node:url';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const dist = resolve(root, 'dist');
-cpSync(resolve(root, 'manifest.json'), resolve(dist, 'manifest.json'));
+import { readFileSync as readJson, writeFileSync as writeJson } from 'node:fs';
+const manifest = JSON.parse(readJson(resolve(root, 'manifest.json'), 'utf8'));
+// dev builds (E2E smoke test): the local test pages count as a chat site, so the content script runs there by itself
+if (process.argv.includes('--dev')) {
+  for (const list of [manifest.host_permissions, manifest.content_scripts[0].matches]) list.push('http://127.0.0.1/*');
+}
+writeJson(resolve(dist, 'manifest.json'), JSON.stringify(manifest, null, 2));
 if (existsSync(resolve(root, 'icons'))) cpSync(resolve(root, 'icons'), resolve(dist, 'icons'), { recursive: true });
 
 // Use the onnxruntime-web that transformers.js itself depends on (nested copy first, then hoisted).
@@ -33,13 +39,15 @@ import { readFileSync, writeFileSync } from 'node:fs';
 const ff = resolve(root, 'dist-firefox');
 rmSync(ff, { recursive: true, force: true });
 cpSync(dist, ff, { recursive: true, filter: (src) => !src.includes(`${dist}/offscreen`) });
-const m = JSON.parse(readFileSync(resolve(root, 'manifest.json'), 'utf8'));
+const m = JSON.parse(readFileSync(resolve(dist, 'manifest.json'), 'utf8'));
 delete m.key;
 delete m.minimum_chrome_version;
 delete m.cross_origin_embedder_policy;
 delete m.cross_origin_opener_policy;
 m.permissions = m.permissions.filter((p) => p !== 'offscreen' && p !== 'debugger');
 m.background = { scripts: ['background/sw.js'], type: 'module' };
+// 2.4.1: Firefox shows the icon on the toolbar right away (Chrome hides it in the extensions menu: welcome page)
+m.action = { ...m.action, default_area: 'navbar' };
 m.content_scripts = m.content_scripts.map(({ match_origin_as_fallback, ...c }) => c);
 m.browser_specific_settings = { gecko: { id: 'panzerglas-filter@intelignz-lab', strict_min_version: '140.0', data_collection_permissions: { required: ['none'] } } };
 writeFileSync(resolve(ff, 'manifest.json'), JSON.stringify(m, null, 2));
@@ -50,7 +58,7 @@ console.log('postbuild: dist-firefox/ written');
 const store = resolve(root, 'dist-store');
 rmSync(store, { recursive: true, force: true });
 cpSync(dist, store, { recursive: true });
-const sm = JSON.parse(readFileSync(resolve(root, 'manifest.json'), 'utf8'));
+const sm = JSON.parse(readFileSync(resolve(dist, 'manifest.json'), 'utf8'));
 delete sm.key;
 writeFileSync(resolve(store, 'manifest.json'), JSON.stringify(sm, null, 2));
 console.log('postbuild: dist-store/ written');

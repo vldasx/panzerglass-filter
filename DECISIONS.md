@@ -343,6 +343,28 @@ Umsetzung von E17. Ein `PanzerGlasFilter-Setup-2.1.0.exe` (NSIS, Deutsch, ca. 50
   Hugging Face und ONNX Runtime von Microsoft, jeweils mit Web-Adresse. Die Info-Blase ist 360 px breit.
 - Versionsnummer auf der großen Scheibe dunkelgrau statt weiß (war auf dem hellen Glas kaum lesbar).
 
+## E29 — 2.4.1: kein Zugriff auf alle Websites, Modell gleich nach der Installation, dunkle Scheibe
+
+- Chrome Web Store meldete für 2.4.0 „Broad Host Permissions“ (`<all_urls>` im Content-Script) und damit eine lange Prüfung.
+  2.4.1 läuft von selbst nur auf den KI-Chats ChatGPT (chatgpt.com, chat.openai.com), Claude, Kimi (kimi.com, www.kimi.com),
+  Gemini, Mistral, Copilot, Perplexity und DeepSeek (`host_permissions` + `content_scripts.matches`, dieselbe Liste).
+  Auf jeder anderen Website: Klick auf das Symbol oder Alt+Umschalt+P (`commands._execute_action`) → `activeTab` +
+  `scripting.executeScript` setzt das Content-Script in diesen Tab (alle Frames, für die `activeTab` gilt).
+  Das Symbol: Scheibe schon im Tab → aus (alle Tabs, wie bisher); aus → ein und in diesen Tab; ein, aber nicht im Tab → einsetzen.
+  Keine `optional_host_permissions` für „alle Websites“: auch optional könnte die Prüfung sie als breit werten.
+  `web_accessible_resources` bleibt `<all_urls>` (gibt keinen Zugriff auf Seiten, nur das iframe der Scheibe darf überall laden).
+  Dev-Builds (`build:dev`) nehmen `http://127.0.0.1/*` dazu, damit der E2E-Test ohne Klick läuft.
+- Nach der Installation lädt der Hintergrund sofort das Modell (`engine-warmup`; mit Windows-Dienst dessen Modell), damit es vor der
+  ersten Benutzung fertig ist. Offene Tabs der Chat-Seiten bekommen die Scheibe ohne Neuladen.
+- Chrome, Edge, Opera: nach der Installation öffnet sich `welcome/welcome.html` („Symbol anheften“ mit Bild der Leiste: Puzzleteil →
+  Stecknadel), wo die Scheibe erscheint, und der Fortschritt des Modell-Downloads. Eine Erweiterung kann sich nicht selbst anheften.
+  Firefox: `action.default_area: "navbar"`, das Symbol steht gleich in der Leiste, keine Seite.
+- „Gefilterten Text kopieren“ (das Feld nimmt den Text nicht an) erscheint erst nach 5 s (`COPY_OFFER_DELAY_MS`), zusammen mit dem
+  Hinweis; klappt das Einfügen inzwischen, erscheint nichts.
+- Dunkle Scheibe: Rauchglas mit heller Schrift, jede der fünf Farben in einer dunklen Variante; Blasen, Fenster, Knöpfe und die
+  blaue „in Arbeit“-Markierung angepasst. Schalter mit Mond rechts neben den Farbkreisen (`glassDark`, alle Tabs). Ohne Wahl folgt
+  sie der Systemeinstellung. Das Dokument bleibt `color-scheme: light`, sonst malt Chrome das iframe undurchsichtig.
+
 ## Bekannte Einschränkungen / auf echten Websites zu prüfen
 
 - Erster echter Modelllauf im Dienst unter Windows (E18): prüft die GitHub-Action.

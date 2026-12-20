@@ -50,7 +50,9 @@ export type ToContent =
   | { target: 'content'; type: 'deliver'; text: string; chain: SendStep[] }
   | { target: 'content'; type: 'release-target' }
   | { target: 'content'; type: 'stage'; text: string }
-  | { target: 'content'; type: 'unstage' };
+  | { target: 'content'; type: 'unstage' }
+  /** 2.4.1: is the content script already in this tab? (icon click: inject only if not) */
+  | { target: 'content'; type: 'ping' };
 
 export interface AnalyzeResponse { ok: true; spans: RawSpan[]; ms: number }
 export interface ErrorResponse { ok: false; error: string }
