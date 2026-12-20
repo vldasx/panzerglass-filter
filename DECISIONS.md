@@ -332,6 +332,17 @@ Umsetzung von E17. Ein `PanzerGlasFilter-Setup-2.1.0.exe` (NSIS, Deutsch, ca. 50
 - „i“ und „?“ sind nie höher als das Fenster; der Rest scrollt (die angehobene Scheibe ist oft nur ~240 px hoch).
 - Nur Dev-Build: `__fakeDelay` lässt das Test-Modell langsam antworten (E2E „einfügen, dann weitertippen“).
 
+## E28 — 2.4.0: Verlauf bleibt, Glasfarben, Modell/Engine mit Herkunft, Version lesbar
+
+- Der ganze bisherige Verlauf des Tabs steht auch in der angehobenen Scheibe über dem Textfeld („Bisheriger Verlauf“, eigene
+  Scrollleiste, höchstens 45 % der Höhe; bei weniger als 300 px Höhe ausgeblendet). Schließen und erneut Öffnen zeigt ihn wieder.
+  Höchstens 200 Einträge pro Tab, gelöscht beim Schließen des Tabs (wie bisher `chrome.storage.session`).
+- Fünf Glasfarben ganz oben in der Listen-Blase: Aqua (Design A), Lavendel, Rosé, Sand, Rauchgrau; alle hell und durchscheinend,
+  ohne Beschriftung, die aktive mit rotem Ring. Gespeichert in `chrome.storage.local` (`glassTint`), gilt sofort in allen Tabs.
+- „i“: eigener Block „Modell und Engine“: Modell von bards.ai (bards.ai, Link zur Modellseite), Engine transformers.js von
+  Hugging Face und ONNX Runtime von Microsoft, jeweils mit Web-Adresse. Die Info-Blase ist 360 px breit.
+- Versionsnummer auf der großen Scheibe dunkelgrau statt weiß (war auf dem hellen Glas kaum lesbar).
+
 ## Bekannte Einschränkungen / auf echten Websites zu prüfen
 
 - Erster echter Modelllauf im Dienst unter Windows (E18): prüft die GitHub-Action.
