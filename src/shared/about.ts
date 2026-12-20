@@ -3,14 +3,26 @@
 export const APP_NAME = 'PanzerGlas';
 export const APP_SUBTITLE = 'Filter';
 export const APP_FULL_NAME = `${APP_NAME} ${APP_SUBTITLE}`;
-export const APP_VERSION = '2.3.1';
+export const APP_VERSION = '2.4.0';
 
 export const ABOUT = {
   vendor: 'InteliGNZ Lab',
   contact: 'PanzerglasFilter@gmail.com',
   license: 'PolyForm Strict 1.0.0: kostenlos für nicht-kommerzielle Nutzung, keine Weitergabe oder Änderung',
-  model: 'bardsai/eu-pii-anonimization-multilang-v3 (307 Mio. Parameter, INT8 ONNX, ca. 300 MB, Apache-2.0)',
-  engine: 'transformers.js + ONNX Runtime (WASM im Browser oder nativ im Windows-Dienst), läuft vollständig offline',
+  /** Erkennungsmodell: stammt von einer anderen Firma, nicht vom Herausgeber */
+  model: {
+    company: 'bards.ai',
+    url: 'https://bards.ai',
+    name: 'eu-pii-anonimization-multilang-v3',
+    page: 'https://huggingface.co/bardsai/eu-pii-anonimization-multilang-v3',
+    detail: '307 Mio. Parameter, INT8 ONNX, ca. 300 MB, Lizenz Apache-2.0',
+  },
+  /** Laufzeit, ebenfalls Fremdsoftware */
+  engine: [
+    { name: 'transformers.js', company: 'Hugging Face', url: 'https://huggingface.co' },
+    { name: 'ONNX Runtime', company: 'Microsoft', url: 'https://onnxruntime.ai' },
+  ],
+  engineNote: 'läuft vollständig offline: im Browser (WASM) oder nativ im Windows-Dienst',
   standards: [
     'DSGVO: Datenschutz durch Technikgestaltung (Art. 25), Datenminimierung (Art. 5)',
     'Keine Telemetrie. Auf die Festplatte kommen nur das Modell und Ihre eigenen Listen',
