@@ -19,6 +19,7 @@ export default defineConfig(({ mode }) => ({
       input: {
         glass: resolve(import.meta.dirname, 'src/glass/glass.html'),
         offscreen: resolve(import.meta.dirname, 'src/offscreen/offscreen.html'),
+        welcome: resolve(import.meta.dirname, 'src/welcome/welcome.html'),
         sw: resolve(import.meta.dirname, 'src/background/sw.ts'),
       },
       output: {

@@ -61,6 +61,8 @@ export function findSendButton(el: Editable): HTMLElement | null {
 }
 
 export async function insert(el: Editable, text: string): Promise<boolean> {
+  // the field already holds exactly this text (a slow editor applied our earlier paste late): nothing to do
+  if (fieldMatches(el, text)) return true;
   if (await insertDom(el, text)) return true;
   // fallback: trusted Input.insertText via chrome.debugger (the SW types its own copy of the cleaned text)
   selectAll(el);

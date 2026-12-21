@@ -3,7 +3,7 @@
 export const APP_NAME = 'PanzerGlas';
 export const APP_SUBTITLE = 'Filter';
 export const APP_FULL_NAME = `${APP_NAME} ${APP_SUBTITLE}`;
-export const APP_VERSION = '2.4.0';
+export const APP_VERSION = '2.4.1';
 
 export const ABOUT = {
   vendor: 'InteliGNZ Lab',
@@ -40,4 +40,6 @@ export const HELP = [
   '„Immer“ gilt in allen Browsern (gemeinsame Liste im Programmordner), „Nur dieses Mal“ bis zum Schließen des Browsers. Die Listen öffnet das Listen-Symbol unter „i“ und „?“: dort freigeben oder löschen.',
   'Die Scheibe lässt sich am oberen Rand verschieben und an der Ecke unten rechts vergrößern.',
   '✕ oder Esc schließt die Scheibe, der gefilterte Text bleibt im Feld. ✕ auf der kleinen Scheibe = aus, Symbol in der Browserleiste = wieder ein.',
+  'Auf ChatGPT, Claude, Kimi, Gemini, Mistral, Copilot, Perplexity und DeepSeek ist die Scheibe von selbst da. Auf jeder anderen Website: Symbol in der Browserleiste anklicken oder Alt+Umschalt+P.',
+  'Farbe der Scheibe und dunkle Scheibe (Mond-Schalter): oben im Listen-Symbol.',
 ];

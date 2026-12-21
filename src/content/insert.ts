@@ -67,8 +67,10 @@ export async function insertDom(el: Editable, text: string): Promise<boolean> {
   const ev = new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true, composed: true });
   el.dispatchEvent(ev);
   // editors such as Kimi's apply a paste asynchronously: give them time before falling back
-  // (the fallback is chrome.debugger, which shows Chrome's "debugging" bar)
+  // (the fallback is chrome.debugger, which shows Chrome's "debugging" bar). 2.4.1 fix: an editor that took the paste
+  // (defaultPrevented) gets up to 3 s; ChatGPT needs more than 1 s for a long text over earlier content.
   if (await waitMatch(el, text, 800)) return true;
+  if (ev.defaultPrevented && !isEmptyField(el) && await waitMatch(el, text, 2200)) return true;
   if (!ev.defaultPrevented || isEmptyField(el)) {
     selectAll(el);
     document.execCommand('insertText', false, text);

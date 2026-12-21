@@ -76,6 +76,7 @@ function main() {
   // ---------- messages from the service worker ----------
   chrome.runtime.onMessage.addListener((msg: ToContent, _sender, sendResponse) => {
     if (msg?.target !== 'content') return false;
+    if (msg.type === 'ping') { if (isTop) sendResponse(true); return false; }
     if (msg.type === 'release-target') { stopWatch(); target = null; return false; }
     if (msg.type === 'deliver') {
       stopWatch();

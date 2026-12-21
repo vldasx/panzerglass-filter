@@ -49,3 +49,11 @@ document.getElementById('rerender').addEventListener('click', () => {
 
 // relay logs from the nested frame
 window.addEventListener('message', (e) => { if (e.data && e.data.testLog) log('iframe', e.data.testLog); });
+
+// 8. slow editor: applies a paste only after 1.5 s (ChatGPT with a long text over earlier content)
+const slow = document.getElementById('slow');
+slow.addEventListener('paste', (e) => {
+  e.preventDefault();
+  const t = e.clipboardData.getData('text/plain');
+  setTimeout(() => { slow.textContent = t; }, 1500);
+});

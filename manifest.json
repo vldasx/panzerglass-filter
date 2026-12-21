@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "PanzerGlas Filter",
-  "version": "2.4.0",
+  "version": "2.4.1",
   "description": "Anonymisiert Text lokal, bevor er ein Eingabefeld im Web erreicht.",
   "author": "InteliGNZ Lab",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAnfYn5rWJcbnOHqRSH1jYVXRgTHOeJF6kgOaC8Jcecfv7ow8ITIqB1Lh01tw8Yl01k/qyPzErPP3KOvhSKr3zfkDCQO+UYirCsthKrTET/YsBGIZ64SsVVLL3OicDHCUyMyFaQdR6O+FTlnvK2wt2J6/2Hla4oV+zpzLwm2bNhGW1Vj0Q9HOQ/iu7WapgSCZ19J3ekp4OjDtwVsTRB8ne/73NGsG6FS2+D9X42LMK0ROFclNw2gaeb1bXbGlyXrzRZreFdReaQOHviIZ4XMVHqk7KH+lLU/hgvjWq8CELFmmVCBMOp+yNH9DS2oLSoZBbsXhCAM8Z1/sKN8RqErhluQIDAQAB",
@@ -23,16 +23,39 @@
   "permissions": [
     "offscreen",
     "storage",
-    "nativeMessaging"
+    "nativeMessaging",
+    "activeTab",
+    "scripting"
   ],
   "background": {
     "service_worker": "background/sw.js",
     "type": "module"
   },
+  "host_permissions": [
+    "https://chatgpt.com/*",
+    "https://chat.openai.com/*",
+    "https://claude.ai/*",
+    "https://www.kimi.com/*",
+    "https://kimi.com/*",
+    "https://gemini.google.com/*",
+    "https://chat.mistral.ai/*",
+    "https://copilot.microsoft.com/*",
+    "https://www.perplexity.ai/*",
+    "https://chat.deepseek.com/*"
+  ],
   "content_scripts": [
     {
       "matches": [
-        "<all_urls>"
+        "https://chatgpt.com/*",
+        "https://chat.openai.com/*",
+        "https://claude.ai/*",
+        "https://www.kimi.com/*",
+        "https://kimi.com/*",
+        "https://gemini.google.com/*",
+        "https://chat.mistral.ai/*",
+        "https://copilot.microsoft.com/*",
+        "https://www.perplexity.ai/*",
+        "https://chat.deepseek.com/*"
       ],
       "js": [
         "content/content.js"
@@ -62,5 +85,13 @@
   },
   "cross_origin_opener_policy": {
     "value": "same-origin"
+  },
+  "commands": {
+    "_execute_action": {
+      "suggested_key": {
+        "default": "Alt+Shift+P"
+      },
+      "description": "PanzerGlas Filter auf dieser Seite einschalten"
+    }
   }
 }

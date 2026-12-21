@@ -50,6 +50,18 @@ await freshPage();
 const results = [];
 const check = (name, ok, extra = '') => { results.push({ name, ok, extra }); console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${extra ? '  — ' + extra : ''}`); };
 
+// 2.4.1: after installing, the "pin the icon" page opens (Chrome) and the model download starts by itself
+{
+  const deadline = Date.now() + 3000;
+  let w;
+  while (!(w = ctx.pages().find((p) => p.url().includes('/welcome/welcome.html'))) && Date.now() < deadline) await new Promise((r) => setTimeout(r, 100));
+  const txt = w ? await w.evaluate(() => document.body.innerText) : '';
+  check('install opens the "Symbol anheften" page', !!w && txt.includes('Stecknadel') && txt.includes('Alt'), w?.url() ?? 'none');
+  const st = await sw.evaluate(() => chrome.runtime.sendMessage({ target: 'offscreen', type: 'status' }).catch(() => null));
+  const started = await sw.evaluate(async () => (await chrome.runtime.getContexts({ contextTypes: ['OFFSCREEN_DOCUMENT'] })).length > 0);
+  check('install starts the model download in the background', started, JSON.stringify(st));
+}
+
 const glass = () => page.frames().find((f) => f.url().includes('/glass/glass.html'));
 check('glass iframe mounted', !!glass());
 
@@ -263,13 +275,26 @@ await glass().locator('#review').press('Escape');
 await page.waitForTimeout(500);
 check('Esc collapses to idle', (await glass().evaluate(() => document.body.classList[0])) === 'idle');
 
+// 2.4.1 fix: a slow editor takes the text late; no copy offer, and the pane ends up "all in the field"
+await freshPage();
+await dragTo('#slow');
+await glass().locator('#review').pressSequentially('Hi Anna Müller aus Berlin. Bis bald', { delay: 10 });
+await page.waitForTimeout(10000);
+const slowRes = await glass().evaluate(() => ({ btn: !document.getElementById('send').hidden, status: document.getElementById('status').textContent, kind: document.getElementById('status').dataset.kind }));
+const slowField = await page.evaluate(() => document.getElementById('slow').innerText);
+check('slow editor: text arrives late, no copy offer, no error', !slowRes.btn && !slowRes.status.includes('Strg+V') && slowField.includes('[PERSON_1]') && !slowField.includes('Anna'), JSON.stringify({ ...slowRes, slowField }));
+
 // target lost: the site re-renders its field, the text cannot be placed → copy button
 await freshPage();
 await dragTo('#rrarea');
 await page.evaluate(() => document.getElementById('rerender').click());
 await glass().locator('#review').pressSequentially('Hi Anna Müller', { delay: 10 });
 await page.waitForTimeout(2800);
-const lost = await glass().evaluate(() => ({ status: document.getElementById('status').textContent, btn: !document.getElementById('send').hidden, label: document.getElementById('send').textContent }));
+const offer = () => glass().evaluate(() => ({ status: document.getElementById('status').textContent, btn: !document.getElementById('send').hidden, label: document.getElementById('send').textContent }));
+const early = await offer();
+check('re-rendered field → copy not offered right away (2.4.1: waits 5 s)', !early.btn && !early.status.includes('Strg+V'), JSON.stringify(early));
+await page.waitForTimeout(5500);
+const lost = await offer();
 check('re-rendered field → text cannot be placed, copy offered', lost.btn && lost.label.includes('kopieren') && lost.status.includes('Strg+V'), JSON.stringify(lost));
 
 // lifted pane: ✕ reachable, movable, resizable; site sends
@@ -359,6 +384,35 @@ async function stagedSetup(selector) {
   await page.waitForTimeout(300);
   const on = await page.evaluate(() => getComputedStyle(document.querySelector('panzerglas-root')).display);
   check('✕ on the small pane switches off, icon switches on', off === 'none' && flag === false && on !== 'none', `${off} / ${flag} / ${on}`);
+}
+
+// 2.4.1: dark glass switch next to the colour circles (kept in storage, all tabs)
+{
+  await glass().evaluate(() => document.querySelector('.tile .mark[data-tip=lists]').click());
+  await page.waitForTimeout(300);
+  const before = await glass().evaluate(() => ({ dark: !!document.documentElement.dataset.dark, sw: !!document.querySelector('.swatches .dark-switch') }));
+  await glass().evaluate(() => document.querySelector('.dark-switch').click());
+  await page.waitForTimeout(200);
+  const after = await glass().evaluate(() => ({ dark: !!document.documentElement.dataset.dark, checked: document.querySelector('.dark-switch').getAttribute('aria-checked') }));
+  const stored = await sw.evaluate(() => chrome.storage.local.get('glassDark').then((o) => o.glassDark));
+  check('dark switch sits next to the colour circles and switches the glass', before.sw && after.dark === !before.dark && stored === after.dark && after.checked === String(after.dark), JSON.stringify({ before, after, stored }));
+}
+
+// 2.4.1: no standing access to other sites: the content script runs only on the listed chat sites (+ the test pages in dev builds)
+{
+  const ping = await sw.evaluate(async () => {
+    const [t] = await chrome.tabs.query({ url: 'http://127.0.0.1/*' });
+    return chrome.tabs.sendMessage(t.id, { target: 'content', type: 'ping' }, { frameId: 0 }).catch((e) => String(e));
+  });
+  check('listed site: content script answers the icon\'s ping', ping === true, JSON.stringify(ping));
+  const other = await ctx.newPage();
+  await other.goto(base.replace('127.0.0.1', 'localhost'));
+  await other.waitForTimeout(800);
+  const mounted = await other.evaluate(() => !!document.querySelector('panzerglas-root'));
+  const m = await sw.evaluate(() => chrome.runtime.getManifest());
+  const broad = JSON.stringify([m.host_permissions, m.content_scripts?.map((c) => c.matches)]).match(/<all_urls>|\*:\/\/\*\/|https:\/\/\*\//);
+  check('other site: nothing runs until the icon is clicked; no broad host permission', !mounted && !broad && m.permissions.includes('activeTab') && m.permissions.includes('scripting'), JSON.stringify({ mounted, broad }));
+  await other.close();
 }
 
 // drop outside a field
