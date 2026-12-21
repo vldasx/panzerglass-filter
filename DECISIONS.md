@@ -364,6 +364,10 @@ Umsetzung von E17. Ein `PanzerGlasFilter-Setup-2.1.0.exe` (NSIS, Deutsch, ca. 50
 - Dunkle Scheibe: Rauchglas mit heller Schrift, jede der fünf Farben in einer dunklen Variante; Blasen, Fenster, Knöpfe und die
   blaue „in Arbeit“-Markierung angepasst. Schalter mit Mond rechts neben den Farbkreisen (`glassDark`, alle Tabs). Ohne Wahl folgt
   sie der Systemeinstellung. Das Dokument bleibt `color-scheme: light`, sonst malt Chrome das iframe undurchsichtig.
+- Fehler aus dem Test: Langer Text eingefügt, im Feld stand schon früherer Text → ChatGPT übernahm das Einfügen erst nach mehr als
+  1,2 s; die Scheibe meldete „nimmt den Text nicht an“, obwohl er im Feld stand, bis zum nächsten Enter. Jetzt: Hat der Editor das
+  Einfügen angenommen (`defaultPrevented`), wartet die Scheibe bis 3 s; steht der Text schon im Feld, wird nicht erneut eingefügt;
+  und bevor nach 5 s „kopieren“ erscheint, versucht sie es einmal mit dem ganzen Text. Testseite: „Langsamer Editor“.
 
 ## Bekannte Einschränkungen / auf echten Websites zu prüfen
 

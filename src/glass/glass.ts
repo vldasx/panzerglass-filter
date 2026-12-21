@@ -24,6 +24,8 @@ const bg = <T>(m: ToBackground) => chrome.runtime.sendMessage(m) as Promise<T>;
 /** 2.4.1: „Gefilterten Text kopieren“ waits this long before it is offered (see showStageFailed) */
 const COPY_OFFER_DELAY_MS = 5000;
 let copyOfferTimer = 0;
+let copyRetrying = false;
+let lastStageFailed: ProcessResult | null = null;
 const toParent = (m: GlassToParent) => window.parent.postMessage(m, '*'); // carries no text
 
 let state: State = 'idle';
@@ -446,12 +448,19 @@ function showStageFailed(r: ProcessResult) {
     setStatus(copied ? `${summary(r)} · Gefilterter Text kopiert: im Feld der Website mit Strg+V einfügen`
       : `${summary(r)} · Einfügen ins Feld nicht möglich: Scheibe erneut auf das Feld ziehen`, !copied);
   };
-  if (!sendBtn.hidden || copyOfferTimer) return; // already offered or on its way
-  copyOfferTimer = window.setTimeout(() => {
+  lastStageFailed = r;
+  if (copyRetrying || !sendBtn.hidden || copyOfferTimer) return; // already offered, on its way, or being retried
+  copyOfferTimer = window.setTimeout(async () => {
     copyOfferTimer = 0;
     if (!stageFailed || state !== 'editing') return;
+    // 2.4.1 fix: slow editors (ChatGPT with a long paste over earlier text) take the text after we stopped waiting.
+    // Try once more with everything (like Enter in the pane): if the field holds the text now, nothing is offered.
+    copyRetrying = true;
+    const ok = await commit(true).catch(() => false);
+    copyRetrying = false;
+    if (ok || !stageFailed || state !== 'editing' || !lastStageFailed) return;
     sendBtn.hidden = false;
-    setStatus(`${summary(r)} · Das Feld der Website nimmt den Text nicht an: kopieren und mit Strg+V einfügen`, true);
+    setStatus(`${summary(lastStageFailed)} · Das Feld der Website nimmt den Text nicht an: kopieren und mit Strg+V einfügen`, true);
   }, COPY_OFFER_DELAY_MS);
 }
 

@@ -275,6 +275,15 @@ await glass().locator('#review').press('Escape');
 await page.waitForTimeout(500);
 check('Esc collapses to idle', (await glass().evaluate(() => document.body.classList[0])) === 'idle');
 
+// 2.4.1 fix: a slow editor takes the text late; no copy offer, and the pane ends up "all in the field"
+await freshPage();
+await dragTo('#slow');
+await glass().locator('#review').pressSequentially('Hi Anna Müller aus Berlin. Bis bald', { delay: 10 });
+await page.waitForTimeout(10000);
+const slowRes = await glass().evaluate(() => ({ btn: !document.getElementById('send').hidden, status: document.getElementById('status').textContent, kind: document.getElementById('status').dataset.kind }));
+const slowField = await page.evaluate(() => document.getElementById('slow').innerText);
+check('slow editor: text arrives late, no copy offer, no error', !slowRes.btn && !slowRes.status.includes('Strg+V') && slowField.includes('[PERSON_1]') && !slowField.includes('Anna'), JSON.stringify({ ...slowRes, slowField }));
+
 // target lost: the site re-renders its field, the text cannot be placed → copy button
 await freshPage();
 await dragTo('#rrarea');
