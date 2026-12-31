@@ -334,7 +334,11 @@ function main() {
 
     // ---------- toolbar icon: extension on/off ----------
     function setEnabled(on: boolean) {
-      if (!on && mode !== 'idle') post({ gs: 1, type: 'force-close' }); // closes without sending, takes staged text out of the field
+      if (!on && mode !== 'idle') {
+        post({ gs: 1, type: 'force-close' }); // closes without sending, takes staged text out of the field
+        // do not depend on the pane's answer: switched on again, the small pane must be there
+        if (mode === 'open' || mode === 'staged') { frame.removeAttribute('style'); setMode('idle'); }
+      }
       host.style.setProperty('display', on ? 'block' : 'none', 'important');
     }
     chrome.storage.onChanged.addListener((changes, area) => {

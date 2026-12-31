@@ -54,3 +54,8 @@ export const MODEL_FILES: { name: string; optional?: boolean }[] = [
 
 /** Native Messaging host name of the Windows helper "PanzerGlas Filter Dienst" (DECISIONS E18). */
 export const NATIVE_HOST = 'com.intelignz.panzerglas_filter';
+
+/** Firefox only: how often a chat tab keeps the background page (and the loaded model) alive; must stay below its 30 s limit. */
+export const KEEP_WARM_MS = 20_000;
+/** ... and for how long after the tab was last visible (copying text from another tab must not unload the model). */
+export const KEEP_WARM_HIDDEN_MS = 10 * 60_000;
