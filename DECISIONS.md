@@ -369,6 +369,19 @@ Umsetzung von E17. Ein `PanzerGlasFilter-Setup-2.1.0.exe` (NSIS, Deutsch, ca. 50
   Einfügen angenommen (`defaultPrevented`), wartet die Scheibe bis 3 s; steht der Text schon im Feld, wird nicht erneut eingefügt;
   und bevor nach 5 s „kopieren“ erscheint, versucht sie es einmal mit dem ganzen Text. Testseite: „Langsamer Editor“.
 
+## E30 — 2.4.2: Firefox schließt die Scheibe wieder und lädt das Modell nicht jedes Mal neu
+
+- Schließen: Firefox gibt einem Erweiterungs-iframe in einer Website kein `chrome.storage.session`. Das Speichern vor dem Schließen
+  brach deshalb mit einem Fehler ab: Text weg, große Scheibe blieb, auch nach Aus/Ein. Jetzt speichert dort die Hintergrundseite
+  (`ui-get`/`ui-set`), ein Speicherfehler kann das Schließen nicht mehr verhindern, und Ausschalten setzt immer auf die kleine Scheibe
+  zurück. Entwurf und Verlauf bleiben damit auch in Firefox erhalten.
+- Geschwindigkeit: Firefox beendet die Hintergrundseite nach 30 s Ruhe (auch mitten in einer Anfrage) und mit ihr das Modell; fast
+  jedes Filtern lud es neu. Jetzt meldet sich die Scheibe alle 20 s (`KEEP_WARM_MS`), solange der Tab sichtbar ist und 10 Minuten
+  danach, und lädt das Modell beim Öffnen des Chats vor. Preis: Das Modell bleibt so lange im Speicher, wie in Chrome auch.
+- Geprüft und verworfen: ONNX Runtime ohne „asyncify“ für Firefox (nur etwa 10 % schneller). Mehrere Threads gehen in Firefox nicht
+  (Seiten der Erweiterung sind dort nicht `crossOriginIsolated`).
+- Chrome, Edge und Opera: unverändert (Speichern direkt, kein Wachhalten).
+
 ## Bekannte Einschränkungen / auf echten Websites zu prüfen
 
 - Erster echter Modelllauf im Dienst unter Windows (E18): prüft die GitHub-Action.

@@ -93,6 +93,15 @@ async function engine<T>(msg: ToOffscreen): Promise<T> {
   return toOffscreen<T>(msg);
 }
 
+/** Firefox: the message itself keeps this page alive; after a restart of the page the model is loaded ahead of its use. */
+let warmed = false;
+async function keepWarm(): Promise<boolean> {
+  if (chrome.offscreen || warmed || !(await isEnabled())) return true;
+  warmed = true;
+  await engine<EngineStatus>({ target: 'offscreen', type: 'warmup' });
+  return true;
+}
+
 // ---------- the user's lists (DECISIONS E20) ----------
 // Shared ("immer"): with the Windows helper one JSON file for all browsers, mirrored into chrome.storage.local;
 // without it only chrome.storage.local. Session ("nur dieses Mal"): chrome.storage.session, for all tabs, until the
@@ -301,6 +310,15 @@ chrome.runtime.onMessage.addListener((msg: ToBackground, sender, sendResponse) =
     case 'process':
       if (tabId == null || !isGlass(sender)) return false;
       return reply(process(tabId, msg.text));
+    case 'keep-warm':
+      if (!isGlass(sender)) return false;
+      return reply(keepWarm());
+    case 'ui-get':
+      if (tabId == null || !isGlass(sender)) return false;
+      return reply(S.get(`ui:${tabId}`).then((o) => o[`ui:${tabId}`] ?? null));
+    case 'ui-set':
+      if (tabId == null || !isGlass(sender)) return false;
+      return reply(S.set({ [`ui:${tabId}`]: msg.ui }).then(() => true));
     case 'helper-info':
       return reply(nativeHelper().then((h) => ({ connected: !!h, version: h?.version ?? null, model: !!h?.model, problem: helperProblem() })));
     case 'lists-get':

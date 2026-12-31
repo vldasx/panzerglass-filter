@@ -4,7 +4,7 @@
 
 import type { GlassToParent, ParentToGlass, ToBackground, ToGlass, ProcessResponse, ListsResponse, HelperInfo } from '../shared/messages.ts';
 import type { EngineStatus, HistoryEntry, ProcessResult, TaggedSpan } from '../shared/types.ts';
-import { ENABLED_KEY } from '../shared/config.ts';
+import { ENABLED_KEY, KEEP_WARM_HIDDEN_MS, KEEP_WARM_MS } from '../shared/config.ts';
 import { cleanPlaceholder, type SharedData, type SharedOp } from '../shared/shared-data.ts';
 import { ABOUT, APP_FULL_NAME, APP_NAME, APP_SUBTITLE, APP_VERSION, HELP } from '../shared/about.ts';
 
@@ -36,18 +36,28 @@ let engine: EngineStatus = { state: 'idle', progress: 0 };
 let lifted = false;
 
 // ---------- session persistence (chrome.storage.session: memory only, survives reload) ----------
+// Firefox does not give an extension iframe inside a web page chrome.storage.session: there the background page does it.
 const uiKey = () => `ui:${tabId}`;
+async function storeUi(): Promise<void> {
+  if (chrome.storage.session) await chrome.storage.session.set({ [uiKey()]: ui });
+  else await bg<boolean>({ target: 'background', type: 'ui-set', ui });
+}
+async function loadUi(): Promise<UiState | undefined> {
+  if (chrome.storage.session) return (await chrome.storage.session.get(uiKey()))[uiKey()] as UiState | undefined;
+  return (await bg<UiState | null>({ target: 'background', type: 'ui-get' })) ?? undefined;
+}
 let saveTimer = 0;
 function save(now = false) {
   if (tabId == null) return;
   clearTimeout(saveTimer);
-  const run = () => chrome.storage.session.set({ [uiKey()]: ui });
+  // saving is a convenience: a failure must never stop the pane from closing
+  const run = () => { void storeUi().catch(() => {}); };
   if (now) run(); else saveTimer = window.setTimeout(run, 250);
 }
 async function restore() {
   tabId = await bg<number | null>({ target: 'background', type: 'tab-id' });
   if (tabId == null) return;
-  const got = (await chrome.storage.session.get(uiKey()))[uiKey()] as UiState | undefined;
+  const got = await loadUi();
   if (got) ui = got;
 }
 
@@ -336,7 +346,9 @@ async function filterText(text: string): Promise<ProcessResult | null> {
   inFlight++;
   if (engine.state !== 'ready') setStatus('Warte auf das Modell…');
   try {
-    const res = await bg<ProcessResponse>({ target: 'background', type: 'process', text });
+    const run = () => bg<ProcessResponse>({ target: 'background', type: 'process', text });
+    // Firefox can end its background page in the middle of a request; the second try starts it again
+    const res = (await run().catch(() => null)) ?? (await run());
     if (seq !== liveSeq) return null; // a newer run follows
     if (!res?.ok) { setStatus(`Text konnte nicht gefiltert werden: ${res?.error ?? 'keine Antwort'}`, true); return null; }
     if (engine.state !== 'ready') { engine = { state: 'ready', progress: 1 }; renderEngine(); }
@@ -1078,6 +1090,20 @@ document.querySelectorAll('.tile-ver').forEach((v) => { v.textContent = APP_VERS
 
 // dev builds only: lets the E2E test stage a seeded result without running the model
 if (__DEV__) (window as unknown as { __pgCommit?: () => Promise<boolean> }).__pgCommit = () => commit(true);
+
+// ---------- Firefox: keep the engine loaded while a chat tab is in use (DECISIONS E30) ----------
+// Firefox ends an idle background page after 30 s and the model with it, so every use had to load it again.
+// A message resets that timer. Stops 10 minutes after the tab was last visible. Chrome has the offscreen document.
+if (location.protocol === 'moz-extension:') {
+  let lastVisible = Date.now();
+  const keepWarm = () => {
+    if (document.visibilityState === 'visible') lastVisible = Date.now();
+    if (Date.now() - lastVisible < KEEP_WARM_HIDDEN_MS) bg<boolean>({ target: 'background', type: 'keep-warm' }).catch(() => {});
+  };
+  document.addEventListener('visibilitychange', keepWarm);
+  window.setInterval(keepWarm, KEEP_WARM_MS);
+  keepWarm();
+}
 
 // ---------- boot ----------
 restore().finally(() => {

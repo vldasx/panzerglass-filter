@@ -24,6 +24,10 @@ export type ToBackground =
   // content script: the staged text left the field (the site sent it)
   | { target: 'background'; type: 'staged-sent' }
   | { target: 'background'; type: 'tab-id' }
+  // Firefox only: the pane has no chrome.storage.session / keeps the background page and the model alive
+  | { target: 'background'; type: 'ui-get' }
+  | { target: 'background'; type: 'ui-set'; ui: unknown }
+  | { target: 'background'; type: 'keep-warm' }
   // content script (top frame) registers its own target / waits for a nested frame
   | { target: 'background'; type: 'register-target' }
   | { target: 'background'; type: 'await-child-claim' }
